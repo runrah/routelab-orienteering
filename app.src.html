@@ -245,7 +245,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
   <button class="btn sec" id="nwNew">New map</button>
   <input id="file" type="file" multiple hidden>
   <input id="jfile" type="file" accept=".json,application/json,text/plain" hidden>
-  <p style="font-size:12px;margin:0"><b>Routes and times are only made for forest maps so far.</b> Do not trust them on sprint, mountain bike (MTBO) or ski maps yet.</p>
+  <p style="font-size:12px;margin:0"><b>Routes and times are made for forest maps, and as a beta for sprint maps.</b> Mountain bike (MTBO) is in beta too. Do not trust the routes on MTBO or ski maps yet.</p>
   <p style="font-size:12px;margin:0"><b>New: indoor (beta).</b> Draw a building floor by floor and find routes over the stairs. The routes and times there are guesses, not measured: do not trust them yet.</p>
   <p style="font-size:12px;margin:0">Changed the file in Condes? Open it again here and your routes come along.</p>
   <div id="recent"></div>
@@ -572,6 +572,7 @@ function omapSym(code,t){
   if(symOld)return symFix(k+(b===411||b===301&&t==='L'?s:0)+(b===301&&t==='L'&&s===1?99:0),t);
   if(t==='P')return (b===101||b===103)&&s===1?k+1:b===102&&s===1?101001:k+s;
   if(t==='L'){if(b===201)return s===0||s===3?201001:0;if(b===301)return 301005;if(b===411)return s===1?518000:0;if(b===508)return [508000,508001,508000,508002,508003][s]||508000;if(b===529)return 515000;
+    if(b===512||b===532||b===711||b===716||b>=815&&b<=838)return k; // riding (MTBO)
     return [101,102,103,304,305,306,502,503,504,505,506,507,515,518,708].includes(b)?k:0}
   return {201:201000,301:301001,307:307001,406:s?406001:406000,410:410000,411:411000,421:411000,413:413001,501:501001,520:520004,521:521000,709:709000}[b]||k;
 }
@@ -677,7 +678,7 @@ function readOmap(text,lib){
     }}
   const feats=[],els=[],B=[Infinity,Infinity,-Infinity,-Infinity],own=omapOwn(doc);let n=0;
   const featOf=(o,S,F)=>{const E=elem(S).filter(s=>!s.hid),ot=+o.getAttribute('type'),code=S.code,num=/^(\d{3})(?!\d)(?:\.(\d+))?/.exec(code.trim()),own=t=>symOld||!num?0:namedBar(num[1]*1000+(+num[2]||0),S.e?S.e.getAttribute('name'):S.name,t);
-    if(ot===0){const s=omapSym(code,'P'),P=coords(o);if((s===101001||s===103001)&&P.length)F.push({properties:{sym:s,ang:N(o,'rotation')*1800/Math.PI},geometry:{type:'Point',coordinates:[P[0][0],-P[0][1]]}})}
+    if(ot===0){const s=omapSym(code,'P'),P=coords(o);if((s===101001||s===103001||code.startsWith('512'))&&P.length)F.push({properties:{sym:s,ang:N(o,'rotation')*1800/Math.PI},geometry:{type:'Point',coordinates:[P[0][0],-P[0][1]]}})}
     else if(ot===1){const Q=parts(coords(o)).map(q=>flat(q.p).map(p=>[p[0],-p[1]])).filter(q=>q.length>1);if(!Q.length)return;
       const ar=E.some(s=>s.t===4),li=E.some(s=>s.t===2);
       if(ar){const s=own('A')||omapSym(code,'A');if(s)F.push({properties:{sym:s},geometry:{type:'Polygon',coordinates:Q.map(r=>r.concat([r[0]]))}})}
@@ -1159,7 +1160,19 @@ const DEF_CLS={
   walk:{l:'Walk',m:0.44,c:'#fb8c00'},
   marsh:{l:'Marsh',m:0.44,c:'#29b6f6'},
   fight:{l:'Fight',m:0.25,c:'#e53935'},
-  blocked:{l:'Impassable / forbidden',m:0.10,c:'#212121'}
+  blocked:{l:'Impassable / forbidden',m:0.10,c:'#212121'},
+  // riding (MTBO). See the block MTBO ROUTES
+  mbRoad:{l:'Road or paved area',m:1.00,c:'#1b5e20',mb:1},
+  mbFast:{l:'Track or path: fast riding',m:0.875,c:'#43a047',mb:1},
+  mbMed:{l:'Track or path: medium riding',m:0.625,c:'#9ccc65',mb:1},
+  mbSlow:{l:'Track or path: slow riding',m:0.375,c:'#ffb300',mb:1},
+  mbVslow:{l:'Track or path: very slow riding',m:0.18,c:'#e53935',mb:1},
+  mbStair:{l:'Stairs',m:0.10,c:'#8e24aa',mb:1},
+  mbOpen:{l:'Open land where riding is allowed',m:0.50,c:'#ffcc80',mb:1},
+  mbRough:{l:'Rough open land where riding is allowed',m:0.30,c:'#ffa726',mb:1},
+  mbWood:{l:'Forest where riding is allowed',m:0.30,c:'#bcaaa4',mb:1},
+  mbSand:{l:'Sandy ground',m:0.12,c:'#fff176',mb:1},
+  mbOff:{l:'Off the tracks (pushing or carrying)',m:0.10,c:'#90a4ae',mb:1}
 };
 // v8 (Dec 22): terrain, contour and sidehill factors refitted on leg times from four races together: Danish Spring Long and Middle 2026,
 // DM Lang 2026 and Divisionsmatch 27/9-26 (870 GPS tracks, 14,349 legs), held near the v7 values. Paces below were scaled to match (x1.055, 60+ x1.05, 70+ x1.035).
@@ -1191,12 +1204,45 @@ function climbFor(p){return Math.round(2.44*p/1000*100)/100}
 let mapHard=1;
 // Hilly terrain: settings.cplx is extra flat metres per 5 m contour crossed off paths. With another interval the cost per contour
 // scales with (interval/5)^2: on 2.5 m maps a contour was measured to cost about a quarter of a 5 m one.
-function cplxM(){return (settings.cplx??9.4)*Math.pow(settings.interval/5,2)}
+const ivl=()=>spOn()?settings.spInt??2.5:settings.interval; // contour interval in m: sprint maps have their own
+function cplxM(){return mbOn()?0:(settings.cplx??9.4)*Math.pow(ivl()/5,2)}
 function hardLoad(){try{const v=parseFloat(localStorage.getItem('wcdviewer.hard.'+fileKey));mapHard=v>0?v:1}catch(e){mapHard=1}}
 function hardSave(){try{if(mapHard===1)localStorage.removeItem('wcdviewer.hard.'+fileKey);else localStorage.setItem('wcdviewer.hard.'+fileKey,String(mapHard))}catch(e){}}
-function SM(c){const v=Math.pow(Math.max(0.02,settings.mult[c]),rp().terrG||1);return PATH_M[c]?v:v/mapHard}
-const SET0={calV:8,descF:-0.3,pathClimb:0.82,sideF:0.44,cplx:9.4,runCls:'H21',level:'mid',terrG:1,formLines:true,pace:217,climbS:0.53,interval:5,tol:3,snap:true,snapM:12,gap:30,gapTol:15,drift:5,boundBlk:false,modAng:135,modDist:30,modCtl:100,modOnly:false,autoSlack:20,inC:.9,inUp:7,inDown:5,names:'en',mult:{}}; // names: class names shown in English (M/W) or Danish (H/D)
+function SM(c){if(SP_CLS[c])return Math.pow(SP_CLS[c].m,rp().terrG||1);const v=Math.pow(Math.max(0.02,settings.mult[c]),rp().terrG||1);return PATH_M[c]||mbOn()?v:v/mapHard}
+const SET0={calV:8,descF:-0.3,pathClimb:0.82,sideF:0.44,cplx:9.4,runCls:'H21',level:'mid',terrG:1,formLines:true,pace:217,climbS:0.53,interval:5,tol:3,snap:true,snapM:12,gap:30,gapTol:15,drift:5,boundBlk:false,modAng:135,modDist:30,modCtl:100,modOnly:false,autoSlack:20,inC:.9,inUp:7,inDown:5,names:'en',mb:null,mult:{}}; // names: class names shown in English (M/W) or Danish (H/D)
 for(const k in DEF_CLS)SET0.mult[k]=DEF_CLS[k].m;
+// ================= MTBO ROUTES =================
+// Maps after ISMTBOM 2022 (runKind() is 'ismtbom'; mbOn() asks for it). The search and the analysis are those of the forest, with other tables:
+// what the symbols mean (MB_LINE, MB_AREA), the speeds (the classes mb* in DEF_CLS) and the riders (MB_RUN, elite only).
+// Tracks and paths: ISMTBOM gives a range for each class, as a share of the speed on a hard, smooth surface: fast 75-100 %, medium 50-75 %,
+// slow 25-50 %, very slow 0-25 %. The values are the middle of each range. Narrow rides (827-830) have the same four classes.
+// Riding off the tracks is forbidden, except where the map allows it (824-826, or 839 in the set of 2010). Settings can allow pushing or carrying the bike there.
+// NOT measured: the speeds of the riders, the climb, and riding in open areas.
+const MB_LINE={501:45,502:45,503:45,504:40,505:41,506:42,507:43,508:42,532:44,815:40,816:40,817:41,818:41,819:42,820:42,821:43,822:43,827:40,828:41,829:42,830:43,831:40,832:40,833:41,834:41,835:42,836:42,837:43,838:43};
+const MB_AREA={213:'mbSand',501:'mbRoad',824:'mbOpen',825:'mbWood',826:'mbRough',839:'mbOpen',410:'blocked'};
+const MB_SHUT={711:1,716:1}; // forbidden route: a zigzag line along the track that is closed
+// riders: [top, middle of the field], pace in s/km on a hard, smooth and flat road, and seconds per metre of climb
+// M21 at the top is an estimate. The steps from there come from the results of one championship sprint (2026): the median rider is 15 % slower
+// than the best three (men and women alike), and women 17 % slower per km than men.
+const MB_RUN={H21:{pace:[110,127],climbS:[2.6,3]},D21:{pace:[129,149],climbS:[3.05,3.5]}};
+const MB_TOL=5,MB_DESC=-0.25; // m from the line that still count as on the track; height won back downhill, as a share of the climb
+const mbOn=()=>runKind()==='ismtbom',mbIs=c=>!!(DEF_CLS[c]&&DEF_CLS[c].mb);
+const mbSet=()=>{const q=settings.mb||{};return {cls:MB_RUN[q.cls]?q.cls:'H21',lv:q.lv==='top'?'top':'mid',off:!!q.off}};
+const mbFor=(c,lv)=>({pace:MB_RUN[c].pace[lv==='top'?0:1],climbS:MB_RUN[c].climbS[lv==='top'?0:1],terrG:1});
+const mbRp=()=>{const q=mbSet();return mbFor(q.cls,q.lv)};
+const roadTol=()=>mbOn()?Math.max(MB_TOL,settings.tol):settings.tol,descK=()=>mbOn()?MB_DESC:settings.descF??-0.3,pathK=()=>mbOn()?1:settings.pathClimb??0.82;
+const offCls=()=>!mbOn()?'forest':'mbOff',offShut=()=>mbOn()&&!mbSet().off; // the ground without a symbol, and whether it is closed
+// a closed track is no track: drop the pieces of path that a zigzag line runs along
+function mbShut(feats){
+  const Z=feats.filter(f=>f.geometry&&f.geometry.type==='LineString'&&MB_SHUT[Math.floor(f.properties.sym/1000)]);if(!Z.length)return feats;
+  const G=new SegGrid(400),k=mapScale/1e5,m=6/k;for(const f of Z)f.geometry.coordinates.forEach((p,i,c)=>{if(i)G.add(c[i-1][0],c[i-1][1],p[0],p[1],1,0)});
+  const on=(x,y)=>{let h=false;G.each(x-m,y-m,x+m,y+m,(id,a,b,c,d)=>{if(!h&&segDist(x,y,a,b,c,d)<=m)h=true});return h};
+  return feats.flatMap(f=>{if(!f.geometry||f.geometry.type!=='LineString'||!MB_LINE[Math.floor(f.properties.sym/1000)])return [f];
+    const out=[];let cur=[];const cut=()=>{if(cur.length>1)out.push({...f,geometry:{type:'LineString',coordinates:cur}});cur=[]};
+    f.geometry.coordinates.forEach((q,i,c)=>{if(!i){cur=[q];return}const p=c[i-1],n=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])*k/5));
+      for(let j=1;j<=n;j++){const x=p[0]+(q[0]-p[0])*j/n,y=p[1]+(q[1]-p[1])*j/n,mx=p[0]+(q[0]-p[0])*(j-.5)/n,my=p[1]+(q[1]-p[1])*(j-.5)/n;
+        if(on(mx,my)){cut();cur=[[x,y]]}else if(j===n||on(p[0]+(q[0]-p[0])*(j+.5)/n,p[1]+(q[1]-p[1])*(j+.5)/n))cur.push([x,y])}});
+    cut();return out})}
 let settings=JSON.parse(JSON.stringify(SET0));
 try{const t=JSON.parse(localStorage.getItem('wcdviewer.settings')||'null');if(t&&t.mult){
   if(!t.calV){// settings saved before the GPS calibration: move untouched old defaults to the new ones
@@ -1266,11 +1312,12 @@ function clsRun(co){
   if(!c){const L=clsOf(co);for(const n of L){c=clsBase(n);if(c){from=n;break}}
     if(!c&&!L.length){c=clsBase(co.name);from=''}}
   if(!c)return null;
+  if(mbOn()){const q=mbSet(),e=c[0]==='D'?'D21':'H21',l=o.lv||q.lv;return {c:e,lv:l,from,key:q.cls===e&&q.lv===l?'':e+'/'+l,...mbFor(e,l)}} // elite speeds only
   const lv=o.lv||(settings.level==='top'?'top':'mid'),pace=RUN_CLS[c][lv==='top'?0:1];
   return {c,lv,from,key:settings.runCls===c&&settings.level===lv?'':c+'/'+lv,pace,terrG:clsTerr(c),climbS:climbFor(pace)};
 }
 const lvName=l=>l==='top'?'top level':'middle of the field';
-let RP=null;const rp=()=>RP||settings; // RP: speeds of the class being worked on
+let RP=null;const rp=()=>RP||(mbOn()?mbRp():settings); // RP: speeds of the class being worked on
 function withRun(set,fn){const o=RP;RP=set&&set.key?set:null;try{return fn()}finally{RP=o}}
 const legsOf=co=>{const o=[];for(let i=0;i+1<co.seq.length;i++)o.push(co.seq[i]+'>'+co.seq[i+1]);return o};
 // Times of a route for one class. r.sts holds one result per class ('' = as in Settings); r.st is the one shown now.
@@ -1312,8 +1359,8 @@ function openClasses(k0,was){
     h+='<div class="rc" data-k="'+k+'"><div class="rh"><span class="sw" style="background:'+COLORS[k%COLORS.length]+'"></span><span>'+esc(co.name)+'</span><span style="font-weight:400;color:var(--mut);font-size:13px">'+(co.seq.length>1?courseKm(co):'')+'</span></div><div class="rb">'
       +L.map((n,i)=>'<button class="chip" data-x="'+i+'" aria-label="Remove '+esc(clsName(n))+'">'+esc(clsName(n))+' ×</button>').join('')
       +'<input data-a="add" list="c_dl" maxlength="40" placeholder="+ Class" aria-label="Add a class to '+esc(co.name)+'" autocapitalize="characters"><button class="chip" data-a="plus">Add</button></div>'
-      +'<div class="rb"><select style="font-size:13px" data-a="run" aria-label="Speed class for '+esc(co.name)+'">'+opt('',au?'Speed '+clsName(au.c)+(au.from?' (from class)':' (from name)'):'Speed as in Settings',!o.run)+(au?opt('set','Speed as in Settings',o.run==='set'):'')+Object.keys(RUN_CLS).map(c=>opt(c,'Speed '+clsName(c),o.run===c)).join('')+'</select>'
-      +(s?'<select style="font-size:13px" data-a="lv" aria-label="Level for '+esc(co.name)+'">'+opt('',(settings.level==='top'?'Top':'Middle')+' (default)',!o.lv)+opt('top','Top (best 3)',o.lv==='top')+opt('mid','Middle of the field',o.lv==='mid')+'</select>':'')+'</div>'
+      +'<div class="rb"><select style="font-size:13px" data-a="run" aria-label="Speed class for '+esc(co.name)+'">'+opt('',au?'Speed '+clsName(au.c)+(au.from?' (from class)':' (from name)'):'Speed as in Settings',!o.run)+(au?opt('set','Speed as in Settings',o.run==='set'):'')+Object.keys(mbOn()?MB_RUN:RUN_CLS).map(c=>opt(c,'Speed '+clsName(c),o.run===c)).join('')+'</select>'
+      +(s?'<select style="font-size:13px" data-a="lv" aria-label="Level for '+esc(co.name)+'">'+opt('',((mbOn()?mbSet().lv:settings.level)==='top'?'Top':'Middle')+' (default)',!o.lv)+opt('top','Top (best 3)',o.lv==='top')+opt('mid','Middle of the field',o.lv==='mid')+'</select>':'')+'</div>'
       +(L.length&&!au&&!o.run?'<div class="warn">No speeds known for '+esc(L.map(clsName).join(', '))+'. Pick a speed class.</div>':'')+'</div>'});
   h+='<div class="rb" style="margin-top:10px">'+(redo.length?'<button class="btn" id="c_find" style="padding:10px 16px">Find routes again on '+esc(redo.length===1?courses[redo[0]].name:redo.length+' courses')+'</button>':'')+'<button class="btn'+(redo.length?' sec':'')+'" id="c_ok" style="margin-left:auto;padding:10px 20px">Done</button></div>'
     +(redo.length?'<div class="note" style="padding:6px 0 0">The times are updated already. Another class can have other best routes. Routes you drew are kept.</div>':'');
@@ -1351,7 +1398,7 @@ const LINE_CAT={101000:1,101003:1,102000:2,102002:2,103000:3,103002:3,103003:3,
   502000:10,502001:10,502002:10,503000:10,504000:13,505000:11,506000:14,507000:12,508000:15,508004:15,508005:15,508009:15,508001:16,508006:16,508002:17,508007:17,508003:18,508008:18,
   201001:20,201002:20,301002:20,301005:20,515000:20,518000:20,529000:20,708000:20,304000:30,305000:31,306000:32};
 const BAR_WHY={201001:'Impassable cliff',201002:'Impassable cliff',301002:'Uncrossable water',301005:'Uncrossable water',515000:'Impassable wall',518000:'Impassable fence',529000:'Impassable line feature',708000:'Out-of-bounds boundary'};
-const PATH_CLS={10:'track',13:'vtrack',11:'path',14:'small',12:'faint',15:'ride',16:'rideG',17:'rideS',18:'rideD'};
+const PATH_CLS={40:'mbFast',41:'mbMed',42:'mbSlow',43:'mbVslow',44:'mbStair',45:'mbRoad',10:'track',13:'vtrack',11:'path',14:'small',12:'faint',15:'ride',16:'rideG',17:'rideS',18:'rideD'};
 // Seconds to cross a stream or ditch off paths for M21, middle of the field. Estimates, not measured on GPS. Other classes: x pace x terrain
 // sensitivity, at most double. Read them through streamSec().
 const STREAM_PEN={30:3,31:1,32:0.5};
@@ -1364,8 +1411,8 @@ const BAR_L={201:201001,301:301005,515:515000,518:518000,529:529000},BAR_A={201:
 // 0 = the name says nothing. Tags and masks are only drawing. Cliffs, buildings and forbidden areas go by number above.
 const IMPASS=/im+pas+[ai]b|uncros+ab|unpassier|(?:o|u)pas+[ea]rb|not (?:be|to be) (?:crossed|entered)|forbud|förbju|forbidden/i;
 function namedBar(sym,name,t){const b=Math.floor(sym/1000);if(!IMPASS.test(name||'')||/\btags?\b|tagg|\bmask\b/i.test(name)||b===201||b>=520&&b<529||b>=600)return 0;
-  if(t==='A')return areaClass(sym)?0:b<400?301001:520000;const c=lineCat(sym);return c&&c<30?0:b>300&&b<400?301005:529000}
-const lineCat=sym=>LINE_CAT[sym]||(BAR_L[Math.floor(sym/1000)]&&sym!==201003?20:0),areaClass=sym=>AREA_CLS[sym]||(BAR_A[Math.floor(sym/1000)]?'blocked':undefined);
+  if(t==='A')return areaClass(sym)?0:b<400?301001:520000;const c=lineCat(sym);return c&&(c<30||c>=40)?0:b>300&&b<400?301005:529000}
+const lineCat=sym=>mbOn()&&MB_LINE[Math.floor(sym/1000)]||LINE_CAT[sym]||(BAR_L[Math.floor(sym/1000)]&&sym!==201003?20:0),areaClass=sym=>{const a=AREA_CLS[sym]||(BAR_A[Math.floor(sym/1000)]?'blocked':undefined);return mbOn()?MB_AREA[Math.floor(sym/1000)]||(a==='blocked'?a:undefined):a};
 const barWhy=sym=>BAR_WHY[sym]||BAR_WHY[BAR_L[Math.floor(sym/1000)]]||'Barrier',areaWhy=sym=>AREA_WHY[sym]||AREA_WHY[BAR_A[Math.floor(sym/1000)]]||'Impassable';
 const isHard=sym=>!!HARD[sym]||/^(52[01]|709)$/.test(Math.floor(sym/1000)),isHouse=sym=>Math.floor(sym/1000)===521;
 
@@ -1392,18 +1439,18 @@ function buildAN(){
   const gj=anGeo.g,old=symOld&&!ocadFile.geo;
   const named=new Map();if(!ocadFile.geo&&!old)for(const s of ocadFile.symbols)if(s&&(s.type===2||s.type===3)){const v=namedBar(s.symNum,s.description,s.type===2?'L':'A');if(v)named.set(s.type+':'+s.symNum,v)}
   const CELL=400;
-  const A={k:mapScale/100000,CELL,paths:new SegGrid(CELL),cont:new SegGrid(CELL),bar:new SegGrid(CELL),edge:new SegGrid(CELL),blines:[],polys:[],pg:new Map(),big:[],plines:[],pidx:[],clines:[],contLine:[],cticks:[]};
+  const A={k:mapScale/100000,CELL,paths:new SegGrid(CELL),cont:new SegGrid(CELL),bar:new SegGrid(CELL),edge:new SegGrid(CELL),blines:[],polys:[],pg:new Map(),big:[],plines:[],pidx:[],clines:[],contLine:[],cticks:[],brid:[]};
   // forbidden areas and boundaries drawn in Condes, and the crossing points that lead through barriers
   A.cross=marks.filter(m=>m.t==='cross').map(m=>[m.x,m.y]);
   for(const m of marks)if(m.t==='sect'){const a=m.ang*Math.PI/180,n=Math.max(1,Math.ceil(m.l*A.k/8));for(let i=-n;i<=n;i++)A.cross.push([m.x+Math.cos(a)*m.l*i/n,m.y+Math.sin(a)*m.l*i/n])}
-  const feats=gj.features.concat(areas.map(o=>({properties:{sym:709000},geometry:{type:'Polygon',coordinates:[o.pts.concat([o.pts[0]])]}})),
+  const feats=(mbOn()?mbShut(gj.features):gj.features).concat(areas.map(o=>({properties:{sym:709000},geometry:{type:'Polygon',coordinates:[o.pts.concat([o.pts[0]])]}})),
     bounds.map(o=>({properties:{sym:708000},geometry:{type:'LineString',coordinates:o.pts}})));
   for(const f of feats){
-    const g=f.geometry;if(!g)continue;const sym=named.get((g.type==='LineString'?'2:':'3:')+f.properties.sym)||(old?symFix(f.properties.sym,g.type==='Point'?'P':g.type==='LineString'?'L':'A'):f.properties.sym);
+    const g=f.geometry;if(!g)continue;if(Math.floor(f.properties.sym/1000)===512)A.brid.push(...g.type==='Point'?[g.coordinates]:g.type==='LineString'?g.coordinates:[]);const sym=named.get((g.type==='LineString'?'2:':'3:')+f.properties.sym)||(old?symFix(f.properties.sym,g.type==='Point'?'P':g.type==='LineString'?'L':'A'):f.properties.sym);
     if(g.type==='Point'){if(sym===101001||sym===103001)A.cticks.push([g.coordinates[0],g.coordinates[1],(f.properties.ang||0)/10]);continue}
     if(g.type==='LineString'){
       const cat=lineCat(sym);if(!cat)continue;
-      const grid=cat<=3?A.cont:cat<=19?A.paths:A.bar;
+      const grid=cat<=3?A.cont:cat<=19||cat>=40?A.paths:A.bar;
       const c=g.coordinates;
       const fi=A.plines.length;if(grid===A.paths)A.plines.push({c,cat});if(cat===20&&sym!==708000)A.blines.push(c);
       if(grid===A.cont){const li=A.clines.length;A.clines.push({c,cat,sym});for(let i=0;i+1<c.length;i++)A.contLine.push(li)}
@@ -1422,7 +1469,7 @@ function buildAN(){
       }
     }
   }
-  bridgeContours(A);closeBars(A);if(inOn())A.ind=inBuild(A);
+  bridgeContours(A);closeBars(A);if(inOn())A.ind=inBuild(A);else if(spOn())A.sp=spBuild(A);
   AN=A;return A;
 }
 // ================= IMPASSABLE THINGS =================
@@ -1501,16 +1548,21 @@ function segDist(px,py,x1,y1,x2,y2){
   const dx=x2-x1,dy=y2-y1,L=dx*dx+dy*dy;let t=L?((px-x1)*dx+(py-y1)*dy)/L:0;t=t<0?0:t>1?1:t;
   const cx=x1+t*dx,cy=y1+t*dy;return Math.hypot(px-cx,py-cy);
 }
-const PATH_M={track:1,vtrack:1,path:1,small:1,faint:1,ride:1,rideG:1,rideS:1,rideD:1};
+const PATH_M={spave:1,scan:1,spath:1,sgrass:1,srough:1,swood:1,sslow:1,swalk:1,sfight:1,swet:1,sobst:1,sstair:1,mbRoad:1,mbFast:1,mbMed:1,mbSlow:1,mbVslow:1,mbStair:1,mbOpen:1,mbRough:1,mbWood:1,mbSand:1,track:1,vtrack:1,path:1,small:1,faint:1,ride:1,rideG:1,rideS:1,rideD:1};
 const CTL_FREE=8,CTL_NEAR=2; // metres next to a control that are never counted as blocked. The route finder first tries with CTL_NEAR
 function nearPathAny(x,y,tol){let f=false;AN.paths.each(x-tol,y-tol,x+tol,y+tol,(id,x1,y1,x2,y2)=>{if(!f&&segDist(x,y,x1,y1,x2,y2)<=tol)f=true});return f}
 function pathAt(x,y){
-  const tol=settings.tol/AN.k;let best=null,bm=-1;
+  const tol=roadTol()/AN.k;let best=null,bm=-1;
   AN.paths.each(x-tol,y-tol,x+tol,y+tol,(id,x1,y1,x2,y2,cat)=>{
     if(segDist(x,y,x1,y1,x2,y2)<=tol){const c=PATH_CLS[cat],m=settings.mult[c];if(m>bm){bm=m;best=c}}
   });
   return best;
 }
+// tracks that cross each other in the middle of a line join there: split both, for buildPNet(). Not at a bridge or tunnel (512)
+function pnCross(A,splits){const S=A.paths.s;
+  for(let i=0;i<S.length;i+=6){const ax=S[i],ay=S[i+1],bx=S[i+2],by=S[i+3],me=i/6;
+    A.paths.each(Math.min(ax,bx),Math.min(ay,by),Math.max(ax,bx),Math.max(ay,by),(id,cx,cy,dx,dy)=>{if(id<=me)return;const t=segInt(ax,ay,bx,by,cx,cy,dx,dy);if(t===null)return;
+      const u=segInt(cx,cy,dx,dy,ax,ay,bx,by),p=A.pidx[me],q=A.pidx[id];if(u===null)return;const x=ax+(bx-ax)*t,y=ay+(by-ay)*t,m=15/A.k;if(A.brid.some(q=>Math.hypot(q[0]-x,q[1]-y)<m))return;if(t>0)splits[p[0]][p[1]].push(t);if(u>0)splits[q[0]][q[1]].push(u)})}}
 // ---- path network: snap route points to paths and follow them between two snapped points ----
 function buildPNet(){
   const A=buildAN();if(A.pn)return A.pn;
@@ -1531,6 +1583,7 @@ function buildPNet(){
         if(d<bd){bd=d;bs=[s[0],i,t,x1+t*dx,y1+t*dy]}});
       if(bs){splits[bs[0]][bs[1]].push(bs[2]);joins.push([p,bs[3],bs[4]])}
     }});
+  if(mbOn())pnCross(A,splits);
   L.forEach((f,fi)=>{const c=f.c;let prev=node(c[0][0],c[0][1]);
     for(let i=0;i+1<c.length;i++){const ts=splits[fi][i].sort((a,b)=>a-b);
       for(const t of ts){const n=node(c[i][0]+(c[i+1][0]-c[i][0])*t,c[i][1]+(c[i+1][1]-c[i][1])*t);edge(prev,n);prev=n}
@@ -1549,7 +1602,7 @@ function nearPath(x,y,rad){
 // path vertices to put between route points a and b when both sit on paths and the paths join up without a big detour
 function followPath(a,b){
   if(ocadFile&&inOn())return inVia(a,b);
-  if(!settings.snap||!ocadFile)return null;
+  if(!settings.snap||!ocadFile||spOn())return null;
   const N=buildPNet(),m1=N.m1,sa=nearPath(a[0],a[1],3*m1),sb=nearPath(b[0],b[1],3*m1);if(!sa||!sb)return null;
   if((sa.u===sb.u&&sa.v===sb.v)||(sa.u===sb.v&&sa.v===sb.u))return null;
   const straight=Math.hypot(a[0]-b[0],a[1]-b[1]),lim=1.5*straight+10*m1,X=N.nodes;
@@ -1577,11 +1630,12 @@ function followPath(a,b){
 // snap a tapped point onto a nearby path (within the snap distance and about 18 screen pixels)
 function snapToPath(p){
   if(ocadFile&&inOn())return inSnap(p);
-  if(!settings.snap||!ocadFile)return p;
+  if(!settings.snap||!ocadFile||spOn())return p; // in a town a jump of some metres can end behind a wall
   const rad=Math.min(settings.snapM/AN_k(),18*view.w/W);const s=nearPath(p.x,p.y,rad);
   return s?{x:s.x,y:s.y}:p;
 }
 function areaCls(ar){
+  if(mbOn()){let c='mbOff',v=-1;for(const a of ar)if(a.cls!=='blocked'&&settings.mult[a.cls]>v){v=settings.mult[a.cls];c=a.cls}return c} // the best of the areas where riding is allowed
   let cls='forest',m=Infinity;
   for(const a of ar){const mm=settings.mult[a.cls];if(a.cls!=='blocked'&&mm<m){m=mm;cls=a.cls}}
   return cls;
@@ -1594,6 +1648,7 @@ function resolve(x,y){
   if(AN.cross.length&&ar.some(a=>a.cls==='blocked')&&atCross(x,y))ar=ar.filter(a=>a.cls!=='blocked'||isHouse(a.sym));
   let blk=null;for(const a of ar)if(a.cls==='blocked'){blk=a;if(isHard(a.sym))break}
   if(blk&&(!p||isHard(blk.sym)))return {cls:'blocked',why:areaWhy(blk.sym)};
+  if(mbOn()){const c=areaCls(ar);if(p&&!(settings.mult[c]>settings.mult[p]))return {cls:p};return c==='mbOff'&&offShut()?{cls:'blocked',why:'Off the tracks: riding is not allowed here'}:{cls:c}}
   if(p)return {cls:p};
   return {cls:areaCls(ar)};
 }
@@ -1659,7 +1714,7 @@ function slopeField(){
 // side-gradient for a move in direction (ux,uy): contour gradient times how much the move runs along the contours
 function sideGrad(x,y,ux,uy){if(DEM&&DEM.on){const g=demSide(x,y,ux,uy);if(g===g)return g}const F=slopeField();if(!F.nx)return 0;const i=Math.floor((x-F.x0)/F.cs),j=Math.floor((y-F.y0)/F.cs);
   if(i<0||j<0||i>=F.nx||j>=F.ny)return 0;const q=j*F.nx+i,Lq=F.L[q];if(!Lq)return 0;
-  const g=settings.interval*Lq/F.area,th=Math.atan2(F.S[q],F.C[q])/2,ul=Math.hypot(ux,uy)||1;
+  const g=ivl()*Lq/F.area,th=Math.atan2(F.S[q],F.C[q])/2,ul=Math.hypot(ux,uy)||1;
   return g*Math.abs((ux*Math.cos(th)+uy*Math.sin(th))/ul)}
 // Height metres per crossing (t.h), in route order. Without form lines: 5 m per contour. With form lines: a form line lies
 // halfway between two contours, so contour-form-contour on an even slope is 5 m, not 7.5. Each piece between two crossings
@@ -1668,7 +1723,7 @@ function sideGrad(x,y,ux,uy){if(DEM&&DEM.on){const g=demSide(x,y,ux,uy);if(g===g
 // the runner just follows that side of the line. Such pairs are dropped, innermost first.
 const GRAZE_M=5;
 function tickHeights(T,P){
-  T.sort((a,b)=>a.pos-b.pos);const I=settings.interval,A=AN,k=A.k,m=GRAZE_M/k,cum=[0];
+  T.sort((a,b)=>a.pos-b.pos);const I=ivl(),A=AN,k=A.k,m=GRAZE_M/k,cum=[0];
   for(let i=0;i+1<P.length;i++)cum.push(cum[i]+Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1])*k);
   const near=(li,p,q)=>{                                        // route between p and q (m) stays near line li
     let i=0;const n=Math.max(1,Math.ceil(q-p));
@@ -1687,7 +1742,7 @@ function tickHeights(T,P){
 function analyse(R){
   buildAN();const A=AN,k=A.k;if(A.ind)return inAnalyse(R);
   const P=R.pts;if(P.length<2)return null;
-  const step=5/k;let cum=0;
+  const SP=A.sp,step=(SP?1:5)/k;let cum=0;
   const samples=[],ticks=[],bars=[],spos=[],seen=new Set();let streamPen=0,streams=0;
   for(let i=0;i+1<P.length;i++){
     const [x1,y1]=P[i],[x2,y2]=P[i+1];const len=Math.hypot(x2-x1,y2-y1);if(len<1e-6)continue;
@@ -1695,7 +1750,7 @@ function analyse(R){
     for(let j=0;j<n;j++){
       const ax=x1+(x2-x1)*j/n,ay=y1+(y2-y1)*j/n,bx=x1+(x2-x1)*(j+1)/n,by=y1+(y2-y1)*(j+1)/n;
       const mx=(ax+bx)/2,my=(ay+by)/2;
-      const r=resolve(mx,my);
+      const r=SP?spAt(SP,ax,ay,bx,by):resolve(mx,my);
       // terrain a few metres to each side (for drift, applied per stretch below)
       let dl=null,dr=null;
       if(settings.drift>0&&r.cls!=='blocked'&&!PATH_M[r.cls]){
@@ -1708,7 +1763,8 @@ function analyse(R){
         const t=segInt(ax,ay,bx,by,cx,cy,dx,dy);if(t===null)return;
         ticks.push({pos:cum+t*plen,cat,li:A.contLine[id],up:crossDir(id,ax,ay,cx,cy,dx,dy)});
       });
-      A.bar.each(minx,miny,maxx,maxy,(id,cx,cy,dx,dy,cat,sym)=>{
+      if(SP)SP.cg.each(minx,miny,maxx,maxy,(id,cx,cy,dx,dy,cat)=>{const t=cat?segInt(ax,ay,bx,by,cx,cy,dx,dy):null;if(t!==null){const q=cat/10*spF();streamPen+=q;streams++;spos.push([cum+t*plen,q])}});
+      else A.bar.each(minx,miny,maxx,maxy,(id,cx,cy,dx,dy,cat,sym)=>{
         const t=segInt(ax,ay,bx,by,cx,cy,dx,dy);if(t===null)return;
         const ix=ax+(bx-ax)*t,iy=ay+(by-ay)*t;
         if(cat===20?barOpen(sym,ix,iy):pathAt(ix,iy))return;      // bridge, gate or crossing point
@@ -1716,7 +1772,7 @@ function analyse(R){
         if(cat===20)bars.push({pos:cum+t*plen,x:ix,y:iy,why:barWhy(sym)});
         else{const s=streamSec(cat);streamPen+=s;streams++;spos.push([cum+t*plen,s])}
       });
-      A.edge.each(minx,miny,maxx,maxy,(id,cx,cy,dx,dy,hard,sym)=>{
+      if(!SP)A.edge.each(minx,miny,maxx,maxy,(id,cx,cy,dx,dy,hard,sym)=>{
         const t=segInt(ax,ay,bx,by,cx,cy,dx,dy);if(t===null)return;const x=ax+(bx-ax)*t,y=ay+(by-ay)*t;
         if(!edgeOpen(sym,hard,x,y))bars.push({pos:cum+t*plen,x,y,why:areaWhy(sym)});
       });
@@ -1762,8 +1818,8 @@ function analyse(R){
   }
   bars.sort((a,b)=>a.pos-b.pos);
   // a control can sit on a cliff, wall or building edge: ignore blocks in the last metres to a control
-  const free=R.free===undefined?CTL_FREE:R.free,e0=ctlAt(P[0]),e1=ctlAt(P[P.length-1]),atEnd=(b,m)=>e0&&b.pos<=m||e1&&b.pos>=cum-m,tight=bars.some(b=>atEnd(b,CTL_FREE)&&!atEnd(b,CTL_NEAR));
-  const mb=[];for(const b of bars){if(atEnd(b,free))continue;const l=mb[mb.length-1];if(l&&b.pos-l.pos<10)continue;mb.push(b)}
+  const free=SP?SP_FREE:R.free===undefined?CTL_FREE:R.free,e0=R.ends||ctlAt(P[0]),e1=R.ends||ctlAt(P[P.length-1]),atEnd=(b,m)=>e0&&b.pos<=m||e1&&b.pos>=cum-m,tight=bars.some(b=>atEnd(b,CTL_FREE)&&!atEnd(b,CTL_NEAR));
+  const mb=[];for(const b of bars){if(atEnd(b,free))continue;const l=mb[mb.length-1];if(l&&b.pos-l.pos<(SP?3:10))continue;mb.push(b)}
   const dist=cum,by={};
   for(const s of samples)by[s.cls]=(by[s.cls]||0)+s.len;
   tickHeights(ticks,P);
@@ -1772,8 +1828,8 @@ function analyse(R){
   // climb: up/down from contour direction where known; unknown crossings count half up, half down (or by the net height you set)
   const sIdx=p=>{let lo=0,hi=samples.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(samples[m].pos<=p)lo=m;else hi=m-1}return lo};
   // tw = weight in the time model (tuned on GPS with a form line as half a contour); t.h = height metres
-  const tw=t=>t.cat===3?(settings.formLines?settings.interval/2:0):settings.interval;
-  let upK=0,dnK=0,unk=0,nUnk=0;const dF=settings.descF??-0.3,pC=settings.pathClimb??0.82;
+  const tw=t=>t.cat===3?(settings.formLines?ivl()/2:0):ivl();
+  let upK=0,dnK=0,unk=0,nUnk=0;const dF=descK(),pC=pathK();
   for(const t of ticks){const w=t.h;if(!w)continue;t.onP=!!(samples.length&&PATH_M[samples[sIdx(t.pos)].cls]);
     if(t.up>0)upK+=w;else if(t.up<0)dnK+=w;else{unk+=w;nUnk++}}
   const net=Number(R.net)||0;let climb=upK+Math.max(0,(unk+(nUnk===ticks.length?net:0))/2),desc=dnK+Math.max(0,(unk-(nUnk===ticks.length?net:0))/2);
@@ -1783,20 +1839,21 @@ function analyse(R){
     if(hs.every(h=>h===h)){let ref=hs[0],u=0,d=0;const su=new Float32Array(ns),sd=new Float32Array(ns);
       for(let i=1;i<hs.length;i++){const h=hs[i],q=Math.min(ns-1,i-1);if(h>ref+DEM_TH){su[q]+=h-ref;u+=h-ref;ref=h}else if(h<ref-DEM_TH){sd[q]+=ref-h;d+=ref-h;ref=h}}
       dem={hs,up:u,down:d,su,sd,sc:new Float32Array(ns)};climb=u;desc=d}}
-  const v0=1000/rp().pace;let tFlat=0,tSide=0;
+  const v0=1000/rp().pace/(SP?SP_PACE:1);let tFlat=0,tSide=0,tTurn=0;const turns=[];
+  if(SP)for(const [i,d] of inCorners(P,.35/k)){let q=0;for(let j=0;j<i;j++)q+=Math.hypot(P[j+1][0]-P[j][0],P[j+1][1]-P[j][1])*k;const c=d*spTurn();tTurn+=c;if(d>=45)turns.push({pos:q,d});spos.push([q,c])}
   for(const s of samples){tFlat+=s.len/(v0*SM(s.cls));
     if(!PATH_M[s.cls]&&s.cls!=='blocked'){const g=sideGrad(s.x,s.y,s.dx,s.dy);if(g>0){const e=(settings.sideF??0.44)*mapHard*g*s.len/v0;s.side=e;tSide+=e}}}
   const cx=cplxM()*rp().pace/1000,cS=rp().climbS;
-  for(const t of ticks){const w=tw(t),f=t.onP?pC:1;t.cx=!w?0:cx*(w/settings.interval)*(t.onP?0.13:mapHard);t.cost=!w?0:cS*w*f*(t.up>0?1:t.up<0?dF:(1+dF)/2)+t.cx}
+  for(const t of ticks){const w=tw(t),f=t.onP?pC:1;t.cx=!w?0:cx*(w/ivl())*(t.onP?0.13:mapHard);t.cost=!w?0:cS*w*f*(t.up>0?1:t.up<0?dF:(1+dF)/2)+t.cx}
   let tClimb=ticks.reduce((a,t)=>a+t.cost,0);
   if(dem){for(const t of ticks)t.cost=t.cx;tClimb=ticks.reduce((a,t)=>a+t.cx,0);samples.forEach((s,i)=>{const c=cS*(PATH_M[s.cls]?pC:1)*(dem.su[i]+dF*dem.sd[i]);dem.sc[i]=c;tClimb+=c})}
-  const time=tFlat+streamPen+tClimb+tSide;
+  const time=tFlat+streamPen+tClimb+tSide+tTurn;
   // time profile along the route (for "same time" dots): flat time per sample + its share of climb and streams
   const prof={d:new Float64Array(samples.length+1),t:new Float64Array(samples.length+1)};
   {const add=new Float64Array(samples.length);
    if(samples.length){for(const t of ticks)add[sIdx(t.pos)]+=t.cost;for(const q of spos)add[sIdx(q[0])]+=q[1];if(dem)dem.sc.forEach((c,i)=>add[i]+=c)}
    let T=0;samples.forEach((s,i)=>{prof.d[i]=s.pos;prof.t[i]=T;const b=s.len/(v0*SM(s.cls));T+=Math.max(0.3*b,b+(s.side||0)+add[i])});prof.d[samples.length]=dist;prof.t[samples.length]=T}
-  return {prof,dem:dem&&{hs:dem.hs},demPart:!!(DEM&&DEM.on&&!dem),dirOK:!!dem||ticks.length===0||nUnk<=ticks.length*0.1,up:dem?dem.up:upK,down:dem?dem.down:dnK,tSide,tClimb,dist,by,samples,ticks,bars:mb,nC,nF,V,climb,desc,time,tFlat,streams,streamPen,effort:dist+10*climb,invalid:mb.length>0,tight};
+  return {prof,dem:dem&&{hs:dem.hs},demPart:!!(DEM&&DEM.on&&!dem),dirOK:!!dem||ticks.length===0||nUnk<=ticks.length*0.1,up:dem?dem.up:upK,down:dem?dem.down:dnK,tSide,tClimb,dist,by,samples,ticks,bars:mb,nC,nF,V,climb,desc,time,tFlat,streams,streamPen,tTurn,turns,spr:!!SP,effort:dist+10*climb,invalid:mb.length>0,tight};
 }
 // ================= HEIGHT MODEL (optional) =================
 // The user can load an elevation model (GeoTIFF or ESRI ASCII grid in UTM metres, e.g. DHM/Terræn from Dataforsyningen,
@@ -1958,7 +2015,7 @@ function heightPts(st){
   const d=[],h=[];
   if(st.dem){const hs=st.dem.hs,n=hs.length;for(let i=0;i<n;i++){d.push(i===0?0:i===n-1?st.dist:st.samples[i-1].pos+st.samples[i-1].len/2);h.push(hs[i])}
     return st.hp={d,h,est:false,unk:0}}
-  const I=settings.interval,T=st.ticks.filter(t=>t.h>0),K=T.filter(t=>t.up);
+  const I=ivl(),T=st.ticks.filter(t=>t.h>0),K=T.filter(t=>t.up);
   const hw=(a,b)=>settings.formLines&&((a&&a.cat===3)||(b&&b.cat===3))?I/4:I/2;
   let H=0,last=null;d.push(0);h.push(0);
   T.forEach((t,i)=>{if(!t.up)return;
@@ -2109,11 +2166,11 @@ function costRaster(x0,y0,x1,y1,cs){
   const fillWhere=(f,thr)=>{begin();for(const p of P)if(f(p)){g.beginPath();for(const r of p.rings){for(let i=0;i<r.length;i++)i?g.lineTo(r[i][0],r[i][1]):g.moveTo(r[i][0],r[i][1]);g.closePath()}g.fill('evenodd')}return read(thr)};
   const aspd=new Float32Array(N).fill(-1);
   for(const c of new Set(P.map(p=>p.cls))){if(c==='blocked')continue;const m=fillWhere(p=>p.cls===c),v=SM(c);
-    for(let i=0;i<N;i++)if(m[i]&&(aspd[i]<0||v<aspd[i]))aspd[i]=v}
-  for(let i=0;i<N;i++)if(aspd[i]<0)aspd[i]=SM('forest');
+    const mb=mbOn();for(let i=0;i<N;i++)if(m[i]&&(aspd[i]<0||(mb?v>aspd[i]:v<aspd[i])))aspd[i]=v}
+  {const v=offShut()?0:SM(offCls());for(let i=0;i<N;i++)if(aspd[i]<0)aspd[i]=v}
   const hard=fillWhere(p=>p.cls==='blocked'&&isHard(p.sym),1),soft=fillWhere(p=>p.cls==='blocked',1);
   const pspd=new Float32Array(N);
-  for(const cat of Object.keys(PATH_CLS).map(Number)){begin();g.lineWidth=2*settings.tol/k;g.lineCap=g.lineJoin='round';g.beginPath();let any=false;
+  for(const cat of Object.keys(PATH_CLS).map(Number)){begin();g.lineWidth=2*roadTol()/k;g.lineCap=g.lineJoin='round';g.beginPath();let any=false;
     for(const f of A.plines){if(f.cat!==cat)continue;const c=f.c;let lx=1e18,hx=-1e18,ly=1e18,hy=-1e18;for(const q of c){if(q[0]<lx)lx=q[0];if(q[0]>hx)hx=q[0];if(q[1]<ly)ly=q[1];if(q[1]>hy)hy=q[1]}
       if(hx<x0||lx>x1||hy<y0||ly>y1)continue;any=true;c.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]))}
     if(!any)continue;g.stroke();const m=read(),v=SM(PATH_CLS[cat]);for(let i=0;i<N;i++)if(m[i]&&v>pspd[i])pspd[i]=v}
@@ -2123,21 +2180,21 @@ function costRaster(x0,y0,x1,y1,cs){
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let m=0;for(let q=Math.max(0,i-r);q<=Math.min(nx-1,i+r);q++){const v=aspd[j*nx+q];if(v>m)m=v}t[j*nx+i]=m}
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let m=0;for(let q=Math.max(0,j-r);q<=Math.min(ny-1,j+r);q++){const v=t[q*nx+i];if(v>m)m=v}dsp[j*nx+i]=m}}
   const v0=1000/rp().pace,cpm=new Float32Array(N);
-  for(let i=0;i<N;i++)cpm[i]=hard[i]?Infinity:pspd[i]>0?1/(v0*pspd[i]):soft[i]?Infinity:1/(v0*Math.max(0.02,dsp[i]));
+  for(let i=0;i<N;i++)cpm[i]=hard[i]?Infinity:pspd[i]>0&&(soft[i]||!mbOn()||pspd[i]>=dsp[i])?1/(v0*pspd[i]):soft[i]||!dsp[i]?Infinity:1/(v0*Math.max(0.02,dsp[i]));
   return {x0,y0,nx,ny,cs,cpm,onPath:pspd};
 }
-const autoMargin=(a,b,k)=>inOn()?1e9:Math.max(150/k,0.5*Math.hypot(a.x-b.x,a.y-b.y)); // how far around a leg is searched, in map units
+const autoMargin=(a,b,k)=>inOn()?1e9:Math.max((mbOn()?600:150)/k,(mbOn()?0.8:0.5)*Math.hypot(a.x-b.x,a.y-b.y)); // how far around a leg is searched, in map units
 function autoCtx(a,b,free){
   const A=buildAN(),k=A.k,L=Math.hypot(a.x-b.x,a.y-b.y)*k,mg=autoMargin(a,b,k),E=mapExt();
   let x0=Math.max(E.x0,Math.min(a.x,b.x)-mg),x1=Math.min(E.x1,Math.max(a.x,b.x)+mg),y0=Math.max(E.y0,Math.min(a.y,b.y)-mg),y1=Math.min(E.y1,Math.max(a.y,b.y)+mg);
   x0=Math.min(x0,a.x,b.x);x1=Math.max(x1,a.x,b.x);y0=Math.min(y0,a.y,b.y);y1=Math.max(y1,a.y,b.y);
-  const areaM=(x1-x0)*(y1-y0)*k*k,gm=Math.max(5,Math.sqrt(areaM/150000)),gs=gm/k,cs=Math.max(2.5,gm/2)/k;
+  const areaM=(x1-x0)*(y1-y0)*k*k,gm=Math.max(5,Math.sqrt(areaM/150000)),gs=gm/k,cs=Math.min(mbOn()?5:1e9,Math.max(2.5,gm/2))/k; // a track must be wider than a cell when the ground beside it is closed
   const R=costRaster(x0,y0,x1,y1,cs);
   R.k=k;R.L=L;R.gs=gs;R.cont=segIndex(A.cont,x0,y0,x1,y1,25/k,A.contLine);contOrient();slopeField();R.bar=segIndex(A.bar,x0,y0,x1,y1,25/k);R.edge=segIndex(A.edge,x0,y0,x1,y1,25/k);
-  R.cC=settings.interval*rp().climbS;R.fC=settings.formLines?R.cC/2:0;R.dF=settings.descF??-0.3;R.pC=settings.pathClimb??0.82;R.v0=1000/rp().pace;R.pen={30:streamSec(30),31:streamSec(31),32:streamSec(32)};R.cx=cplxM()*rp().pace/1000;
+  R.cC=ivl()*rp().climbS;R.fC=settings.formLines?R.cC/2:0;R.dF=descK();R.pC=pathK();R.v0=1000/rp().pace;R.pen={30:streamSec(30),31:streamSec(31),32:streamSec(32)};R.cx=cplxM()*rp().pace/1000;
   // a control may sit on a cliff, wall or building edge: the last metres to it are never blocked
   // (the raster is coarse, so it is opened for CTL_FREE; segCost looks at the exact lines and outlines beyond free)
-  R.ends=[a,b];R.endR=CTL_FREE/k;R.free=free;R.freeR=free/k;const fr=1/(1000/rp().pace*SM('forest'));
+  R.ends=[a,b];R.endR=CTL_FREE/k;R.free=free;R.freeR=free/k;const fr=1/(1000/rp().pace*SM(offCls()));
   for(const c of R.ends){const i0=Math.floor((c.x-x0)/cs),j0=Math.floor((c.y-y0)/cs),s=Math.ceil(R.endR/cs);
     for(let i=i0-s;i<=i0+s;i++)for(let j=j0-s;j<=j0+s;j++){if(i<0||j<0||i>=R.nx||j>=R.ny)continue;const q=j*R.nx+i;
       if(R.cpm[q]===Infinity&&Math.hypot(x0+(i+.5)*cs-c.x,y0+(j+.5)*cs-c.y)<=R.endR)R.cpm[q]=fr}}
@@ -2274,7 +2331,7 @@ async function autoForLeg(a,b,key,k,progress){
 }
 // First only the last CTL_NEAR metres to a control may touch something impassable. If that gives no route at all, the control stands closer to it: CTL_FREE.
 // A route that crosses something impassable is never handed out: better none.
-async function autoSearchLeg(a,b,progress){if(inOn())return inRoutes(a,b,progress);const L=await autoSearchFree(a,b,progress,CTL_NEAR);return L&&!L.length?autoSearchFree(a,b,progress,CTL_FREE):L}
+async function autoSearchLeg(a,b,progress){if(inOn())return inRoutes(a,b,progress);if(spOn()&&buildAN().sp)return spRoutes(a,b,progress);const L=await autoSearchFree(a,b,progress,CTL_NEAR);return L&&!L.length?autoSearchFree(a,b,progress,CTL_FREE):L}
 async function autoSearchFree(a,b,progress,free){
   const t0=performance.now();let last=t0,stop=false;
   const tick=async()=>{const t=performance.now();if(t-last>40){last=t;const q=RP;RP=null;await new Promise(r=>setTimeout(r,0));RP=q;if(progress&&progress()===false)stop=true}return stop};
@@ -2331,7 +2388,7 @@ async function autoLegs(list,skipDrawn){
   const stopped=autoBusy==='stop';autoBusy=false;
   $('msg').classList.remove('on');$('msg').textContent='Reading map…';
   recompute();updateLabel();buildList();drawOv();
-  toast(stopped?'Stopped. '+made+' routes found.':made?'Found '+made+' route choice'+(made>1?'s':'')+(legs>1?' on '+(legs-none)+' legs':'')+'.'+(none?' No passable route on '+(none>4?none+' legs':noneL.join(', '))+'.':'')+(inOn()?' Do not trust them: indoor routes are a beta, and the times are guesses.':runKind()?' Do not trust them: '+RK[runKind()][0]+' routes are not made yet.':' Estimates from the map only: check them before you trust them.'):'No passable route found'+(none?' (barriers or forbidden areas in the way)':'')+'.',none&&made?9000:4200);
+  toast(stopped?'Stopped. '+made+' routes found.':made?'Found '+made+' route choice'+(made>1?'s':'')+(legs>1?' on '+(legs-none)+' legs':'')+'.'+(none?' No passable route on '+(none>4?none+' legs':noneL.join(', '))+'.':'')+(spOn()?' Sprint routes are a beta: check them before you trust them.':inOn()?' Do not trust them: indoor routes are a beta, and the times are guesses.':runKind()?' Do not trust them: '+RK[runKind()][0]+' routes are not made yet.':' Estimates from the map only: check them before you trust them.'):'No passable route found'+(none?' (barriers or forbidden areas in the way)':'')+'.',none&&made?9000:4200);
 }
 function recompute(key){ // key: only the routes of this leg changed
   regroup();
@@ -2491,7 +2548,7 @@ function fmtT(sec){sec=Math.round(sec);const m=Math.floor(sec/60),s=sec%60;retur
 function fmtD(m){return m>=1000?(m/1000).toFixed(2)+' km':Math.round(m)+' m'}
 function parsePace(t){const m=/^\s*(\d+)\s*[:.,]\s*(\d{1,2})\s*$/.exec(t);if(m)return (+m[1])*60+(+m[2]);const n=parseFloat(t);return n>0?n*60:NaN}
 
-const clsAll=c=>IN_CLS[c]&&(c!=='blocked')?IN_CLS[c]:DEF_CLS[c];
+const clsAll=c=>SP_CLS[c]||(IN_CLS[c]&&c!=='blocked'?IN_CLS[c]:DEF_CLS[c]);
 function stripSvg(st){
   const W0=1000,H0=46;let o='<svg class="strip" viewBox="0 0 '+W0+' '+H0+'" preserveAspectRatio="none" xmlns="'+NS+'">';
   let run=null;const runs=[];
@@ -2532,19 +2589,19 @@ function routeCard(r,group,fastest,shortD,minV){
       +(st.ind?'<div>Est. time'+rkTag()+'<b>'+fmtT(st.time)+'</b></div><div>Stairs<b>'+(st.stairs.length?[[true,'↑'],[false,'↓']].map(([u,t])=>[st.stairs.filter(q=>q.up===u).length,t]).filter(q=>q[0]).map(q=>q[0]+sm(q[1])).join(' '):'none')+(st.stairs.length?sm('+'+Math.round(st.tStair)+' s'):'')+'</b></div><div>Corners<b>'+st.turns.length+sm('+'+Math.round(st.tTurn)+' s')+'</b></div></div>':(st.dirOK?'<div>Climb<b>'+hm(st.up)+sm('↑')+' '+hm(st.down)+sm('↓')+(E&&E.base!==r?sm(' +'+hm(ex)):'')+'</b></div>'
         :'<div>Extra climb<b>'+(E?(E.base===r?'0 hm'+sm('least'):'+'+hm(ex)):'–'+sm('draw another route to compare'))+'</b></div>')
       +'<div>Est. time'+rkTag()+'<b>'+fmtT(st.time)+'</b></div><div>Lines crossed<b>'+st.nC+sm('contours')+(st.nF?' + '+st.nF+sm('form lines'):'')+'</b></div>'
-      +'<div>Pace<b>'+fmtT(st.time/(st.dist/1000))+' /km</b></div><div>Effort<b>'+fmtD(st.effort)+'</b></div></div>');
+      +'<div>Pace<b>'+fmtT(st.time/(st.dist/1000))+' /km</b></div>'+(st.spr?'<div>Corners<b>'+st.turns.length+sm('+'+Math.round(st.tTurn)+' s')+'</b></div></div>':'<div>Effort<b>'+fmtD(st.effort)+'</b></div></div>'));
     if(st.doors)h+='<div class="note" style="padding:0 0 4px">Doors, curtains, steps and fences on the way: '+st.doors+' (+'+(st.tDoor<1?'under 1':Math.round(st.tDoor))+' s).</div>';
     if(legView&&r.ok&&fastest!==null&&multi&&st.time>fastest+0.5&&st.prof){const dm=distAtTime(st,fastest),left=st.dist-dm;
       h+='<div class="note" style="padding:0 0 4px">When the fastest route reaches the control, this runner is still '+Math.round(left)+' m from it ('+fmtT(st.time-fastest)+' behind).</div>'}
     if(st.net0!=null)h+='<div class="note" style="padding:0 0 4px">Climb adjusted so this route ends at the same height as the others on this leg (the contour directions alone gave '+hm(Math.abs(st.net0))+(st.net0<0?' down':' up')+' overall).</div>';
     if(st.tSide>=5)h+='<div class="note" style="padding:0 0 4px">Running across steep slopes: +'+fmtT(st.tSide)+'.</div>';
-    if(E&&E.base!==r&&!E.dir)h+='<div class="big">'+esc(lineDiff(E))+(settings.formLines?'. Form lines count as halfway heights between the contours':'. Each extra contour line is +2.5 hm')+' (half up, half down).</div>';
+    if(E&&E.base!==r&&!E.dir)h+='<div class="big">'+esc(lineDiff(E))+(settings.formLines?'. Form lines count as halfway heights between the contours':'. Each extra contour line is +'+hm(ivl()/2))+' (half up, half down).</div>';
     h+=stripSvg(st);
     h+='<div class="ax"><span>0</span><span>'+fmtD(st.dist)+'</span></div>';
     if(!st.ind&&!(legView&&r===fastestOf(group)))h+='<div data-a="prof"></div>';if(st.demPart)h+='<div class="note" style="padding:0">The height model does not cover all of this route, so climb comes from the contours.</div>';
-    h+='<div class="cls">'+[...Object.keys(IN_CLS).slice(0,-1),...Object.keys(DEF_CLS)].filter(c=>st.by[c]).sort((a,b)=>st.by[b]-st.by[a]).map(c=>'<span><i style="background:'+clsAll(c).c+'"></i>'+clsAll(c).l+' '+Math.round(st.by[c]/st.dist*100)+'%</span>').join('')+'</div>';
+    h+='<div class="cls">'+[...Object.keys(SP_CLS),...Object.keys(IN_CLS).slice(0,-1),...Object.keys(DEF_CLS)].filter(c=>st.by[c]).sort((a,b)=>st.by[b]-st.by[a]).map(c=>'<span><i style="background:'+clsAll(c).c+'"></i>'+clsAll(c).l+' '+Math.round(st.by[c]/st.dist*100)+'%</span>').join('')+'</div>';
     for(const b of st.bars)h+='<div class="warn">⚠ '+esc(b.why)+' at '+fmtD(b.pos)+'</div>';
-    if(st.streams)h+='<div class="note" style="padding:0">'+st.streams+' stream crossing'+(st.streams>1?'s':'')+' ('+(st.streamPen<1?'under 1':'+'+Math.round(st.streamPen))+' s)</div>';
+    if(st.streams)h+='<div class="note" style="padding:0">'+st.streams+(st.spr?' low wall'+(st.streams>1?'s':'')+', fence'+(st.streams>1?'s':'')+' or ditch'+(st.streams>1?'es':'')+' crossed':' stream crossing'+(st.streams>1?'s':''))+' ('+(st.streamPen<1?'under 1':'+'+Math.round(st.streamPen))+' s)</div>';
   }
   const used=r.ok&&chosenFor(r.key)===r;
   h+='<div class="rb"><button class="chip" data-a="edit">'+(i===curRoute?'Drawing…':'Edit')+'</button><button class="chip" data-a="zoom">Show</button><button class="chip" data-a="del">Delete</button>'
@@ -2672,13 +2729,14 @@ function renderAnalysis(l){
   if(inOn())inCard(l);else{if(courses.length)l.appendChild(modCard());l.appendChild(demCard())}
   const n=document.createElement('div');n.className='note';
   if(inOn())n.textContent=clsLabel()+' Guesses only, nothing here is measured: a 90° corner costs '+(settings.inC??.9)+' s, one floor up '+(settings.inUp??7)+' s and one floor down '+(settings.inDown??5)+' s for M21 in the middle of the field, more for slower classes. Narrow places, doors, steps and furniture that can be moved slow the runner too. Lifts are never used. The length leaves out the stairs. You can change the numbers in Settings.';
+  else if(spOn())n.textContent=clsLabel()+' Estimates only. A 90° corner costs as much time as '+(settings.spC??4)+' m of flat running. Contours count as '+ivl()+' m'+(DEM&&DEM.on?', and climb comes from the height model where it covers the route':'')+': change both in Settings. RouteLab does not know which level of a bridge or underpass a route is on.';
   else if(DEM&&DEM.on)n.textContent=clsLabel()+' Estimates only. hm = height metres. Climb, descent and side slopes come from the height model where it covers the route, otherwise from the contour lines. Climbing costs time, gentle running downhill is a little faster than flat (seen in the GPS tracks), steep contour-dense terrain costs extra, and running across a steep slope is slower. Speeds come from map symbols and the factors in Settings.';
   else n.textContent=clsLabel()+' Estimates only. hm = height metres. The map has no heights, so the app works out which side of each contour is downhill from the slope lines and hill tops on the map (checked against real heights on a test map: right for about 9 in 10 contours on clear slopes). Climbing costs time, gentle running downhill is a little faster than flat (seen in the GPS tracks), steep contour-dense terrain costs extra, and running across a steep slope is slower. Speeds come from map symbols and the factors in Settings.';
   l.appendChild(n);
 }
 const AN_k=()=>mapScale/100000;
 // ---- maps that the route finder is not made for: the speeds and rules are those of running in the forest ----
-const RK={isinom:['Indoor','an indoor map',''],issprom:['Sprint','a sprint map','running in a town'],ismtbom:['MTBO','a mountain bike map','riding a bike'],isskiom:['Ski','a ski map','skiing']};
+const RK={isinom:['Indoor','an indoor map',''],issprom:['Sprint','a sprint map','running in a town'],ismtbom:['MTBO','a mountain bike map','riding a bike',1],isskiom:['Ski','a ski map','skiing']};
 let rkFor=null,rkIs='';
 // '' = a forest map, else the symbol set whose routes cannot be trusted yet. By the name of the set, its symbols, and last the scale
 function runKind(){
@@ -2687,11 +2745,13 @@ function runKind(){
   if(/ISInOM|indoor/i.test(id)||sp==='isinom')return rkIs='isinom';
   return rkIs=/ISSOM|spr/i.test(id)?'issprom':/mtb/i.test(id)?'ismtbom':/ski/i.test(id)?'isskiom':/ISOM/i.test(id)?'':sp&&sp!=='isom'?sp
     :n(/\brid(e|ing|eable)\b|mtb|cykel|sykkel/i)?'ismtbom':n(/\bski|skid|løype/i)?'isskiom':mapScale<=(sp?4000:5000)?'issprom':''}
-const rkTag=()=>runKind()?' <span style="color:#b3261e;font-weight:700">not reliable</span>':'';
-const rkHtml=()=>{const q=RK[runKind()];return q===RK.isinom?'<div class="rkw" role="note"><b>⚠ Indoor (beta): do not trust the routes and times</b>Nothing here is measured. How much corners, narrow places and stairs slow a runner are guesses, so a route shown as fastest may not be the fastest. Check that every door and staircase can really be used.</div>':q?'<div class="rkw" role="note"><b>⚠ Do not trust the routes and times here</b>This is '+q[1]+'. RouteLab only knows running in the forest so far, not '+q[2]+', so both the routes and the times can be wrong. '+q[0]+' routes are not made yet.</div>':''};
+const rkTag=()=>spOn()?' <span style="color:#8a5200;font-weight:700">beta</span>':runKind()?' <span style="color:#b3261e;font-weight:700">not reliable</span>':'';
+const SP_NOTE='<div class="rkw" style="border-color:#b26a00;background:#fff4e0;color:#4a2f00" role="note"><b style="color:#8a5200">Sprint (beta): check the routes before you trust them</b>The speeds come from one sprint race only. Look out for bridges, underpasses and stairs, for gates, and for which side of a wall a control is on.</div>';
+const MB_NOTE='<div class="rkw" role="note"><b>⚠ MTBO routes (beta): do not trust them yet</b>The routes keep to the tracks and use the riding speeds of the map specification (ISMTBOM 2022), but the times are guesses. They are not checked against real riders yet. Only elite classes, M21 and W21. One-way tracks and obstacles on a track are not read, and a bridge can be taken for a crossing.</div>';
+const rkHtml=()=>{const q=RK[runKind()];return q===RK.issprom?SP_NOTE:q&&q[3]?MB_NOTE:q===RK.isinom?'<div class="rkw" role="note"><b>⚠ Indoor (beta): do not trust the routes and times</b>Nothing here is measured. How much corners, narrow places and stairs slow a runner are guesses, so a route shown as fastest may not be the fastest. Check that every door and staircase can really be used.</div>':q?'<div class="rkw" role="note"><b>⚠ Do not trust the routes and times here</b>This is '+q[1]+'. RouteLab only knows running in the forest so far, not '+q[2]+', so both the routes and the times can be wrong. '+q[0]+' routes are not made yet.</div>':''};
 const rkCard=l=>{const h=rkHtml();if(h)l.insertAdjacentHTML('beforeend',h)};
-function rkPill(){const q=RK[runKind()],e=$('rkp');e.textContent=q?'⚠ '+q[0]+(q===RK.isinom?' (beta): routes and times may be wrong':' routes cannot be trusted yet'):'';e.classList.toggle('on',!!q&&mode==='r'&&courses.length+routes.length>0)}
-function clsLabel(){return (inOn()?'':'Speeds and rules are for running in the forest. ')+(mapHard!==1?'Forest hardness '+mapHard.toFixed(2)+' for this map. ':'')+(courses.some(clsRun)?'Times follow the class of each course (see Classes). Without one: ':'')+(settings.runCls&&settings.level!=='custom'?'Times are for '+clsName(settings.runCls)+', '+(settings.level==='top'?'top level':'middle of the field')+' (from GPS tracks of four'+(inOn()?' forest':'')+' races in 2026; change in Settings).':'Times use your own pace ('+fmtT(settings.pace)+' /km on road).')}
+function rkPill(){const q=RK[runKind()],e=$('rkp');e.textContent=q?'⚠ '+q[0]+(q===RK.issprom?' (beta): check the routes':q===RK.isinom?' (beta): routes and times may be wrong':' routes cannot be trusted yet'):'';e.style.background=q===RK.issprom?'#8a5200':'';e.classList.toggle('on',!!q&&mode==='r'&&courses.length+routes.length>0)}
+function clsLabel(){if(mbOn()){const q=mbSet();return 'Speeds are for riding (MTBO, beta) and only for elite riders. '+(courses.some(clsRun)?'Courses with a class for women use W21, for men M21. Without one: ':'')+'Times are for '+clsName(q.cls)+', '+lvName(q.lv)+' (estimates; change in Settings).'}return (inOn()?'':spOn()?'Sprint (beta): speeds on each surface and the time for a corner come from the leg times of one sprint race. Stairs, water, obstacles and low walls are guesses. ':'Speeds and rules are for running in the forest. ')+(mapHard!==1&&!spOn()?'Forest hardness '+mapHard.toFixed(2)+' for this map. ':'')+(courses.some(clsRun)?'Times follow the class of each course (see Classes). Without one: ':'')+(settings.runCls&&settings.level!=='custom'?'Times are for '+clsName(settings.runCls)+', '+(settings.level==='top'?'top level':'middle of the field')+' (from GPS tracks of four'+(inOn()||spOn()?' forest':'')+' races in 2026; change in Settings).':'Times use your own pace ('+fmtT(settings.pace)+' /km on road).')}
 function fitRoute(r){
   if(r.pts.length<2)return;
   fitPts(r.pts.map(p=>[p[0],flipSum-p[1]]),600);
@@ -2862,7 +2922,7 @@ const inJumpOf=(p,q)=>AN&&AN.ind?inJump(AN.ind,p,q):null;
 const inWrong=(G,q,dx,dy,l)=>{const w=G.way&&G.way[q];return w?Math.cos((w-1)*Math.PI/4)*dx+Math.sin((w-1)*Math.PI/4)*dy<-.3*l:false};
 // seconds to run straight from a to b without the turns, Infinity when something is in the way
 function inSeg(G,v0,a,b,hug){
-  const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);if(!l)return 0;const n=Math.max(1,Math.ceil(l/G.u*2)),S=hug?G.hug:G.slow;let t=0;
+  const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);if(!l)return 0;if(G.pull&&spHit(G,a,b))return Infinity;const n=Math.max(1,Math.ceil(l/G.u*2)),S=hug?G.hug:G.slow;let t=0;
   for(let i=0;i<n;i++){const q=G.cell(a[0]+dx*(i+.5)/n,a[1]+dy*(i+.5)/n);if(q<0||G.blk[q]||inWrong(G,q,dx,dy,l))return Infinity;t+=S[q]}
   t*=l*G.k/n/v0;G.cg.each(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1]),(id,x1,y1,x2,y2,s)=>{if(segInt(a[0],a[1],b[0],b[1],x1,y1,x2,y2)!==null)t+=s/10});return t}
 // the corners of a line, small wobbles left out: [[place in P, degrees]...]
@@ -2898,7 +2958,7 @@ async function inRoutes(a,b,progress){
   if(await tick())return null;
   for(const m of [2,1]){if(m===1&&G.nx*G.ny>1.6e6)break;const r=await inFind(G,a,b,m,tick);if(r===null)return null;if(r.length)return r}return []}
 async function inFind(G,a,b,m,tick){
-  const v0=1000/rp().pace,{nx,ny,blk,hug,pass}=G,gx=Math.ceil(nx/m),gy=Math.ceil(ny/m),N=gx*gy,cell=n=>Math.floor(n/gx)*m*nx+n%gx*m,tc=45*inTurn(),pos=n=>G.at(cell(n));
+  const v0=G.v||1000/rp().pace,{nx,ny,blk,hug,pass}=G,gx=Math.ceil(nx/m),gy=Math.ceil(ny/m),N=gx*gy,cell=n=>Math.floor(n/gx)*m*nx+n%gx*m,tc=45*(G.tc||inTurn()),pos=n=>G.at(cell(n));
   const node=(x,y,cp,r)=>{const I=Math.round((x-G.x0)/G.u/m-.5/m),J=Math.round((y-G.y0)/G.u/m-.5/m),s=Math.ceil(r/G.cs/m);let bn=-1,bd=1e9;
     for(let i=I-s;i<=I+s;i++)for(let j=J-s;j<=J+s;j++){if(i<0||j<0||i>=gx||j>=gy)continue;const n=j*gx+i,q=cell(n);if(blk[q]||cp&&G.comp[q]!==cp)continue;const [px,py]=G.at(q);let d=Math.hypot(px-x,py-y)*G.k;if(d>r)continue;if(!cp&&inSeg(G,v0,[x,y],[px,py])===Infinity)d+=.6;if(d<bd){bd=d;bn=n}}return bn};
   const s0=node(a.x,a.y,0,2.5),t0=node(b.x,b.y,0,2.5);if(s0<0||t0<0)return [];
@@ -2925,10 +2985,11 @@ async function inFind(G,a,b,m,tick){
   const line=L=>{const S=[[[a.x,a.y]]];L.forEach((n,i)=>{const o=i&&(jump.get(L[i-1])||[]).find(o=>o.n===n),far=i&&Math.max(Math.abs(n%gx-L[i-1]%gx),Math.abs(Math.floor(n/gx)-Math.floor(L[i-1]/gx)))>1;
       if(o&&far){const up=o.n===node(o.l.b.x,o.l.b.y,o.l.b.comp,2),p=up?o.l.a:o.l.b,q=up?o.l.b:o.l.a;S[S.length-1].push([p.x,p.y]);S.push([[q.x,q.y]]);o.l.seen=true}else if(!(i===0&&Math.hypot(pos(n)[0]-a.x,pos(n)[1]-a.y)*G.k<.3))S[S.length-1].push(pos(n))});
     S[S.length-1].push([b.x,b.y]);return S.flatMap(tidy)};
-  const found=[],slackT=1+(settings.autoSlack||20)/100,rad=2/G.k;
-  for(let r=0;r<8&&found.length<3;r++){for(const l of G.links)l.seen=false;const L=await search();if(L===null)return null;if(!L.length)break;const P=line(L),st=inAnalyse({pts:P});
-    if(st&&!st.invalid&&(!found.length||st.time<=Math.min(...found.map(f=>f.time))*slackT+1&&inApart(G,P,found.map(f=>f.pts),rad)>=.2))found.push({pts:P,time:st.time});
-    for(const l of G.links)if(l.seen)l.pen*=1.5;const s=Math.ceil(1.5/G.cs/m),hit=new Set();for(const n of L){const i=n%gx,j=(n-i)/gx;for(let x=Math.max(0,i-s);x<=Math.min(gx-1,i+s);x++)for(let y=Math.max(0,j-s);y<=Math.min(gy-1,j+s);y++)hit.add(y*gx+x)}for(const n of hit)pen[n]+=.35}
+  let dry=0;const found=[],slackT=1+(settings.autoSlack||20)/100,rad=(G.rad||2)/G.k;
+  for(let r=0;r<8&&found.length<3;r++){for(const l of G.links)l.seen=false;const L=await search();if(L===null)return null;if(!L.length)break;let P=line(L);if(G.pull){const m=P.reduce((d,q,i)=>i?d+Math.hypot(q[0]-P[i-1][0],q[1]-P[i-1][1])*G.k:0,0),b=Math.min(...found.map(f=>f.time*v0));if(m<=b*slackT+5)for(let n=0;n<4;n++)P=tidy(spDense(P,Math.max(1,m/120)/G.k).reverse())} // from both ends in turn
+    const st=(G.an||inAnalyse)({pts:P});
+    if(st&&!st.invalid&&(!found.length||st.time<=Math.min(...found.map(f=>f.time))*slackT+1&&inApart(G,P,found.map(f=>f.pts),rad)>=.2&&!(G.same&&found.some(f=>G.same(P,f.pts))))){found.push({pts:P,time:st.time});dry=0}else if(found.length&&++dry>=(G.dry||99))break;
+    for(const l of G.links)if(l.seen)l.pen*=1.5;const s=Math.ceil((G.rad?G.rad*.8:1.5)/G.cs/m),hit=new Set();for(const n of L){const i=n%gx,j=(n-i)/gx;for(let x=Math.max(0,i-s);x<=Math.min(gx-1,i+s);x++)for(let y=Math.max(0,j-s);y<=Math.min(gy-1,j+s);y++)hit.add(y*gx+x)}for(const n of hit)pen[n]+=.35}
   return found.sort((p,q)=>p.time-q.time)}
 // share of route P that lies more than rad from the routes in F
 function inApart(G,P,F,rad){let tot=0,far=0;const S=F.map(f=>f.slice(1).map((q,i)=>[f[i],q]).filter(s=>!inJump(G,s[0],s[1]))).flat();
@@ -2948,6 +3009,108 @@ function inDraw(g,px){const G=AN&&AN.ind;if(!G)return;for(const l of G.links)if(
 function inCard(l){const G=AN&&AN.ind;if(!G)return;const n=G.links.length,own=G.links.filter(q=>q.own).length,u=G.loose.length,d=document.createElement('div');d.className='rc';d.id='inC';
   d.innerHTML='<div class="rh"><span>Stairs between floors</span><span class="bd'+(u?' bad':'')+'">'+plural(n,'staircase')+'</span></div><div class="note" style="padding:0">'+(n?(own?own+' linked by you. ':'')+(n-own?(n-own)+' linked by RouteLab from '+(G.letters.length?'their letters and place':'their place')+': check the dashed lines. ':''):'')
     +(u?'<b>'+plural(u,'staircase')+' without a partner</b> (marked ? on the map): routes do not use '+(u===1?'it':'them')+'. ':'')+'To link stairs yourself, open the Map tab, choose the symbol 1299 Stairs link, and draw a line from the stairs up to the same stairs down on the next floor.</div>';l.appendChild(d)}
+
+// ================= SPRINT ROUTES (beta) =================
+// Maps drawn with ISSprOM (or the older ISSOM). A raster of the whole map (SP_CS) says where one can run and on what; the search is the one for
+// indoor maps (inFind) in a window around the leg. Speeds and the time for a corner were fitted on the leg times of one sprint race (about 2,400 legs). GPS only told which way a runner took, as it is metres off between buildings; the line itself and its length came from the map.
+// Measured there: grass as fast as paved within 5 %, forest and undergrowth clearly slower, a corner of 90 degrees = 1 to 8 m of flat running,
+// no slowing in narrow places. Estimates: wading, obstacles, stairs (short ones did not show up in the times), walls and fences one can cross.
+const SP_CLS={spave:{l:'Paved',m:1,c:'#1b5e20'},scan:{l:'Under a roof',m:1,c:'#78909c'},spath:{l:'Unpaved path',m:.98,c:'#43a047'},sgrass:{l:'Grass',m:.96,c:'#aed581'},srough:{l:'Rough open',m:.85,c:'#fdd835'},swood:{l:'Trees',m:.67,c:'#dce775'},
+  sslow:{l:'Slow green',m:.6,c:'#ffb300'},swalk:{l:'Walk green',m:.45,c:'#fb8c00'},sfight:{l:'Fight green',m:.25,c:'#e53935'},swet:{l:'Water or marsh',m:.5,c:'#29b6f6'},sobst:{l:'Among obstacles',m:.6,c:'#8d6e63'},sstair:{l:'Stairs',m:.8,c:'#5c6bc0'}};
+const SP_T=['swood','srough','sgrass','sslow','swalk','sfight','swet','sobst','spath','spave','scan','sstair'];       // what is painted later covers the earlier
+const SP_AREA={401:'sgrass',402:'sgrass',412:'sgrass',413:'sgrass',403:'srough',404:'srough',414:'srough',213:'srough',405:'swood',406:'sslow',407:'sslow',408:'swalk',409:'swalk',410:'sfight',302:'swet',308:'swet',310:'swet',113:'srough',208:'sobst',210:'sobst',533:'sobst',501:'spave',522:'scan'},
+  SP_LINE={406:['sslow',1.5],408:['swalk',1.5],410:['sfight',1.5],309:['swet',1],505:['spath',1.6],506:['spath',1.2],507:['spath',1],508:['srough',1],532:['sstair',2]},                       // class and width in m
+  SP_BLOCK={201:4,206:4,301:5,307:5,411:6,520:1,521:2,714:1},SP_WALL={201:4,301:5,307:5,411:6,515:3,518:3,520:1,521:2,529:3},                                                             // why it cannot be crossed: SP_WHY
+  SP_CROSS={104:.5,105:.7,107:1,202:1.5,305:.7,306:.3,513:1.5,516:2,528:1},SP_PT={204:.5,205:1,206:2,303:.6,311:1,417:.5,521:1.5,522:.4,524:1.5,525:.8,526:.5,527:.7,530:.4,531:.4};  // s to get over a line; half size of a thing to go round
+const SP_WHY=['','Area that shall not be entered','Building','Wall or fence that shall not be crossed','Impassable cliff','Uncrossable water','Vegetation that shall not be crossed','Out-of-bounds area','Outside the map'];
+// ISSOM 2007 had other numbers for the same things
+const SP_OLD={'526.1':'521','526.2':'522','526.3':'522.1','526.4':'521',526:'521','528.1':'520',528:'520',529:'501','529.1':'501.1','521.1':'515',521:'515','519.1':'513',519:'513',524:'518',522:'516','304.1':'301',304:'301','305.1':'302',305:'302',306:'305',307:'306',309:'307',310:'308',311:'310',421:'411',518:'512.2','518.1':'512.2',534:'529',533:'528',535:'524',536:'525',537:'526',538:'527',539:'530',540:'531',403:'403',201:'201'};
+const SP_CS=.33,SP_FREE=2.5,SP_PACE=1.07; // m per cell; m at a control that never block; pace on paving against the road pace of the class in the forest races
+const spOn=()=>runKind()==='issprom',spF=()=>rp().pace/RUN_CLS.H21[1],spTurn=()=>(settings.spC??4)*rp().pace*SP_PACE/1000/90; // seconds per degree: a corner of 90 degrees costs as much as spC m of flat running
+const spCont=()=>ivl()*rp().climbS*(settings.pathClimb??.82)*(1+(settings.descF??-.3))/2; // a contour line, half up and half down: right for comparing ways between two points
+function spBuild(A){
+  const k=A.k,H=mtHidSet(),O=FW.objs.slice();for(let i=0;i<MD.n;i++)if(!H.has(i)){const o=MD.obj(i);if(o)O.push(o)}
+  const old=symOld||/ISSOM/i.test(MD.setId||'')&&!/ISSprOM/i.test(MD.setId||''),ter=SP_T.map(()=>({a:[],l:[]})),block=[],wall=[],cross=[],open=[],pts=[];let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;
+  const put=(c,q)=>ter[SP_T.indexOf(c)].a.push(q);
+  for(const ob of O){
+    const S=mdSym(ob);if(!S||S.hid||ob.t===4)continue;let c=iofNo(symNo(S.lib?S.code:S.key)).replace(/\.0$/,'');if(old&&!S.lib)c=SP_OLD[c]||SP_OLD[c.split('.')[0]]||c;const b=Math.floor(+c),z=ob.t,m=+((/m: ?([\d.]+) m$|([\d.]+) m$/.exec(S.name)||[])[1]||0);if(!(b>0)||b>=600&&b!==714&&b!==709)continue;
+    if(z===1){if(SP_PT[b])pts.push([ob.x,ob.y,SP_PT[b]]);else if(c.startsWith('201'))pts.push([ob.x,ob.y,.8]);continue}
+    const F=flatOf(ob),P=F.P,bb=F.bb,own=namedBar(Math.round(+c*1000),S.name,z===3?'A':'L');let used=true;
+    if(z===2){
+      if(c==='512.2')for(const p of P)open.push({p,w:2});
+      else if(b===501){const w=/^501\.(6|16)$/.test(c)?1.4:/^501\.(7|17)$/.test(c)?2:/^501\.(8|18)$/.test(c)?3:/^501\.(9|19)$/.test(c)?4:m;if(w)for(const p of P)ter[SP_T.indexOf('spave')].l.push({p,w});else used=false}
+      else if(b===201&&/^201\.4$/.test(c))used=false; // tags of a cliff
+      else if(SP_WALL[b]||own)for(const p of P)wall.push({p,w:SP_WALL[b]||3});
+      else if(SP_LINE[b])for(const p of P)ter[SP_T.indexOf(SP_LINE[b][0])].l.push({p,w:m||SP_LINE[b][1]});
+      else if(SP_CROSS[b]&&!/^(104\.2|202\.4)$/.test(c))for(const p of P)cross.push({p,s:SP_CROSS[b]});else used=false}
+    else if(z===3){if(c==='512.3'||c==='512.4')open.push({P});else if(SP_BLOCK[b]||own||b===709)block.push({P,w:b===709?7:SP_BLOCK[b]||1});else if(SP_AREA[b])put(SP_AREA[b],{P});else used=false}
+    if(used){x0=Math.min(x0,bb[0]);y0=Math.min(y0,bb[1]);x1=Math.max(x1,bb[2]);y1=Math.max(y1,bb[3])}}
+  if(x0>x1)return null;
+  for(const c of Object.values(controls)){x0=Math.min(x0,c.x);x1=Math.max(x1,c.x);y0=Math.min(y0,c.y);y1=Math.max(y1,c.y)}
+  const mg=5/k;x0-=mg;y0-=mg;x1+=mg;y1+=mg;const cs=Math.max(SP_CS,Math.sqrt((x1-x0)*(y1-y0)*k*k/1.2e7)),u=cs/k,nx=Math.ceil((x1-x0)/u)+1,ny=Math.ceil((y1-y0)/u)+1,N=nx*ny;
+  const G=spGeo({k,cs,u,links:[],cg:new SegGrid(A.CELL),blk:new Uint8Array(N),ter:new Uint8Array(N)},x0,y0,nx,ny),{blk}=G,T=G.ter;
+  const cv=document.createElement('canvas');cv.width=nx;cv.height=ny;const g=cv.getContext('2d',{willReadFrequently:true});
+  const paint=(L,fn,thr=128)=>{if(!L.length)return;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,nx,ny);g.setTransform(1/u,0,0,1/u,-x0/u,-y0/u);g.fillStyle=g.strokeStyle='#000';g.lineCap='butt';g.lineJoin='round';
+    for(const o of L){g.beginPath();for(const r of o.P||[o.p]){r.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));if(o.P)g.closePath()}if(o.P)g.fill('evenodd');else{g.lineWidth=o.w/k;g.stroke()}}
+    for(let j=0;j<ny;j+=512){const h=Math.min(512,ny-j),d=g.getImageData(0,j,nx,h).data;for(let i=0,q=j*nx;i<nx*h;i++,q++)if(d[i*4+3]>=thr)fn(q)}};
+  // a line as cells that share a side, so that nothing slips through it slantwise
+  const trace=(p,fn)=>{for(let i=0;i+1<p.length;i++){const [ax,ay]=p[i],[bx,by]=p[i+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/u*3));let a=-1,b=-1;
+      for(let s=0;s<=n;s++){const I=Math.floor((ax+(bx-ax)*s/n-x0)/u),J=Math.floor((ay+(by-ay)*s/n-y0)/u);if(I<0||J<0||I>=nx||J>=ny||I===a&&J===b)continue;if(a>=0&&a!==I&&b!==J)fn(b*nx+I);fn(J*nx+I);a=I;b=J}}};
+  const disc=(x,y,r,fn)=>{const s=Math.ceil(r/cs),I=Math.floor((x-x0)/u),J=Math.floor((y-y0)/u);for(let i=I-s;i<=I+s;i++)for(let j=J-s;j<=J+s;j++)if(i>=0&&j>=0&&i<nx&&j<ny&&Math.hypot(i-I,j-J)*cs<=r)fn(j*nx+i)};
+  const seen=new Uint8Array(N);SP_T.forEach((c,i)=>{paint(ter[i].a,q=>{T[q]=i;seen[q]=1});paint(ter[i].l,q=>{T[q]=i;seen[q]=1},90)});
+  for(const w of new Set(block.map(o=>o.w))){const L=block.filter(o=>o.w===w);paint(L,q=>{blk[q]=w},80);for(const o of L)for(const p of o.P)if(p.length>1&&spThin(p,1.2/k))trace(p.concat([p[0]]),q=>{if(blk[q]!==2)blk[q]=w})} // a thin one could fall between the cells
+  for(const [x,y,r] of pts)disc(x,y,r,q=>{if(!blk[q])blk[q]=3});
+  for(const o of wall)trace(o.p,q=>{blk[q]=o.w});
+  // an underpass, and what is runnable on the lower level, lead through whatever is drawn above
+  paint(open,q=>{blk[q]=0;T[q]=9;seen[q]=1},90);
+  for(const o of areas){paint([{P:[o.pts]}],q=>{blk[q]=7});trace(o.pts.concat([o.pts[0]]),q=>{blk[q]=7})}if(settings.boundBlk)for(const o of bounds)trace(o.pts,q=>{blk[q]=7});
+  for(const [x,y] of A.cross)disc(x,y,2.5,q=>{if(blk[q]!==2)blk[q]=0});
+  // nothing drawn: white on the map. Forest inside the map, but nobody runs outside it
+  {const S=[],out=(q)=>{if(!seen[q]&&!blk[q]){blk[q]=8;S.push(q)}};for(let i=0;i<nx;i++){out(i);out(N-1-i)}for(let j=0;j<ny;j++){out(j*nx);out(j*nx+nx-1)}
+    while(S.length){const q=S.pop(),i=q%nx;if(i)out(q-1);if(i<nx-1)out(q+1);if(q>=nx)out(q-nx);if(q<N-nx)out(q+nx)}}
+  // two blocked cells that only touch at a corner: no way through between them
+  for(let j=0;j+1<ny;j++)for(let i=0,q=j*nx;i+1<nx;i++,q++){const a=blk[q],b=blk[q+1],c=blk[q+nx],d=blk[q+nx+1];if(a&&d&&!b&&!c)blk[q+1]=a;else if(b&&c&&!a&&!d)blk[q]=b}
+  {const C=Object.values(controls).filter(c=>c.type!==2).map(c=>G.cell(c.x,c.y)),w=C.filter(q=>q>=0&&blk[q]===8).length;if(w>C.length*.1)for(let q=0;q<N;q++)if(blk[q]===8)blk[q]=0} // controls stand there, so it is forest left white
+  for(const o of cross){for(let i=0;i+1<o.p.length;i++)G.cg.add(o.p[i][0],o.p[i][1],o.p[i+1][0],o.p[i+1][1],Math.round(o.s*10),0)}
+  return G}
+const spThin=(p,w)=>{let a=0,l=0;for(let i=0,j=p.length-1;i<p.length;j=i++){a+=p[j][0]*p[i][1]-p[i][0]*p[j][1];l+=Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1])}return Math.abs(a)<w*l/2}; // on average narrower than w
+const spGeo=(G,x0,y0,nx,ny)=>Object.assign(G,{x0,y0,nx,ny,cell:(x,y)=>{const i=Math.floor((x-x0)/G.u),j=Math.floor((y-y0)/G.u);return i<0||j<0||i>=nx||j>=ny?-1:j*nx+i},at:q=>[x0+(q%nx+.5)*G.u,y0+(Math.floor(q/nx)+.5)*G.u]});
+// does the straight line from a to b touch a cell that cannot be crossed? Every cell is looked at, so a line that passes here also passes in analyse()
+function spHit(G,a,b){const X=(a[0]-G.x0)/G.u,Y=(a[1]-G.y0)/G.u,dx=(b[0]-a[0])/G.u,dy=(b[1]-a[1])/G.u,sx=Math.sign(dx),sy=Math.sign(dy);let i=Math.floor(X),j=Math.floor(Y),
+  tx=dx?(sx>0?i+1-X:X-i)/Math.abs(dx):Infinity,ty=dy?(sy>0?j+1-Y:Y-j)/Math.abs(dy):Infinity;
+  for(;;){if(i<0||j<0||i>=G.nx||j>=G.ny||G.blk[j*G.nx+i])return true;const t=Math.min(tx,ty);if(t>=1)return false;const both=Math.abs(tx-ty)<1e-9;if(both||tx<ty){i+=sx;tx+=1/Math.abs(dx)}if(both||t===ty){j+=sy;ty+=1/Math.abs(dy)}}}
+// what a short piece of a route runs on, or what stops it
+function spAt(G,ax,ay,bx,by){const n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/G.u*2));let w=0;for(let i=0;i<n&&!w;i++){const q=G.cell(ax+(bx-ax)*(i+.5)/n,ay+(by-ay)*(i+.5)/n);w=q<0?8:G.blk[q]}
+  return w?{cls:'blocked',why:SP_WHY[w]}:{cls:SP_T[G.ter[G.cell((ax+bx)/2,(ay+by)/2)]]}}
+// the part of the raster around a leg, with the speeds of the class being worked on
+function spWin(A,a,b,mg){
+  const F=A.sp,I=v=>Math.floor((v-F.x0)/F.u),J=v=>Math.floor((v-F.y0)/F.u),s=Math.ceil(mg/F.cs),i0=Math.max(0,I(Math.min(a.x,b.x))-s),i1=Math.min(F.nx-1,I(Math.max(a.x,b.x))+s),j0=Math.max(0,J(Math.min(a.y,b.y))-s),j1=Math.min(F.ny-1,J(Math.max(a.y,b.y))+s),nx=i1-i0+1,ny=j1-j0+1;
+  const G=spGeo({k:F.k,cs:F.cs,u:F.u,links:[],cg:new SegGrid(A.CELL),v:1000/rp().pace/SP_PACE,tc:spTurn(),rad:5,dry:3,pull:true,same:(P,Q)=>spSame(G,P,Q),an:R=>analyse({...R,net:0,ends:true}),all:nx===F.nx&&ny===F.ny},F.x0+i0*F.u,F.y0+j0*F.u,nx,ny),N=nx*ny;
+  G.blk=new Uint8Array(N);const T=new Uint8Array(N);G.slow=new Float32Array(N);G.hug=new Float32Array(N);G.pass=new Float32Array(N);
+  for(let j=0;j<ny;j++){const q=(j+j0)*F.nx+i0;G.blk.set(F.blk.subarray(q,q+nx),j*nx);T.set(F.ter.subarray(q,q+nx),j*nx)}
+  const inv=SP_T.map(c=>1/SM(c)),sp=spF(),clear=inDist(G.blk,nx,ny);for(let q=0;q<N;q++){G.slow[q]=G.blk[q]?Infinity:inv[T[q]];G.hug[q]=G.slow[q]*(clear[q]*G.cs<.6?1.15:1)} // hug: the search keeps a little away from walls
+  const X=G.x0+nx*G.u,Y=G.y0+ny*G.u,cc=spCont();const over=(x1,y1,x2,y2,c)=>{G.cg.add(x1,y1,x2,y2,c*10,0);const n=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/G.u*1.5));for(let i=0;i<=n;i++){const q=G.cell(x1+(x2-x1)*i/n,y1+(y2-y1)*i/n);if(q>=0&&G.pass[q]<c/1.4)G.pass[q]=c/1.4}};
+  F.cg.each(G.x0,G.y0,X,Y,(id,x1,y1,x2,y2,c)=>over(x1,y1,x2,y2,c/10*sp));
+  A.cont.each(G.x0,G.y0,X,Y,(id,x1,y1,x2,y2,cat)=>{const c=cc*(cat===3?(settings.formLines?.5:0):1);if(c)over(x1,y1,x2,y2,c)});
+  return G}
+// more points on a line, at most d apart: pulled tight again it then goes close round the corners
+const spDense=(P,d)=>P.flatMap((q,i)=>{if(!i)return [q];const p=P[i-1],n=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/d));return Array.from({length:n},(_,j)=>j===n-1?q:[p[0]+(q[0]-p[0])*(j+1)/n,p[1]+(q[1]-p[1])*(j+1)/n])});
+// Two lines are the same way when nothing worth going round lies between them: less than 2 m2 that cannot be crossed
+function spSame(G,P,Q){const R=[...P,...Q.slice().reverse()],y=R.map(q=>q[1]),j0=Math.max(0,Math.floor((Math.min(...y)-G.y0)/G.u)),j1=Math.min(G.ny-1,Math.floor((Math.max(...y)-G.y0)/G.u)),lim=2/(G.cs*G.cs);let n=0;
+  for(let j=j0;j<=j1;j++){const Y=G.y0+(j+.5)*G.u,X=[];for(let i=0,k=R.length-1;i<R.length;k=i++){const a=R[k],b=R[i];if((a[1]>Y)!==(b[1]>Y))X.push(a[0]+(b[0]-a[0])*(Y-a[1])/(b[1]-a[1]))}X.sort((p,q)=>p-q);
+    for(let i=0;i+1<X.length;i+=2)for(let c=Math.max(0,Math.ceil((X[i]-G.x0)/G.u)),e=Math.min(G.nx-1,Math.floor((X[i+1]-G.x0)/G.u)-1);c<=e;c++)if(G.blk[j*G.nx+c]&&++n>=lim)return false}
+  return true}
+// up to 3 ways from a to b
+async function spRoutes(a,b,progress){
+  const A=buildAN();if(!A.sp)return [];let last=performance.now(),stop=false;
+  const tick=async()=>{const t=performance.now();if(t-last>40){last=t;const q=RP;RP=null;await new Promise(r=>setTimeout(r,0));RP=q;if(progress&&progress()===false)stop=true}return stop};
+  if(await tick())return null;const L=Math.hypot(a.x-b.x,a.y-b.y)*A.k;let mg=Math.max(60,.5*L),best=[];
+  for(let n=0;n<4;n++){
+    const G=spWin(A,a,b,mg);let R=[];for(const m of G.nx*G.ny<4e5?[1]:[2,1]){if(m===1&&G.nx*G.ny>1.6e6)break;R=await inFind(G,a,b,m,tick);if(R===null)return null;if(R.length)break}
+    if(R.length||!best.length)best=R;if(G.all)break;
+    // a faster way can only lie within an ellipse around the leg: search again when the window did not cover it
+    const need=R.length?Math.sqrt(Math.max(0,(R[0].time*G.v)**2-L*L))/2+5:mg*2.5;if(need<=mg)break;mg=need}
+  return best}
 
 // ================= SAME TIME (ghost runners) =================
 // In leg view with two or more finished routes: a dot on each route shows where a runner would be at the same moment.
@@ -3006,7 +3169,26 @@ function demCard(){
   if(DEM){q('tog').onclick=()=>{DEM.on=!DEM.on;demSave();recompute()};q('del').onclick=()=>{DEM=null;demSave();recompute()}}
   return d;
 }
+// Settings on an MTBO map: only what matters for riding
+function mbSettings(){
+  const m=$('mbox'),q=mbSet(),opt=(v,t,on)=>'<option value="'+v+'"'+(on?' selected':'')+'>'+t+'</option>';
+  let h='<h3>Riding settings (MTBO, beta)</h3>'+MB_NOTE
+    +'<div class="fr"><span>Rider</span><select id="b_cls">'+Object.keys(MB_RUN).map(c=>opt(c,clsName(c)+' elite',c===q.cls)).join('')+'</select></div>'
+    +'<div class="fr"><span>Level</span><select id="b_lv">'+opt('top','Top (best 3)',q.lv==='top')+opt('mid','Middle of the field',q.lv==='mid')+'</select></div>'
+    +'<div class="fr"><span>Pushing or carrying the bike off the tracks is allowed</span><input id="b_off" type="checkbox" style="width:auto"'+(q.off?' checked':'')+'></div>'
+    +'<div class="fr"><span>Contour interval (m)</span><input id="b_int" type="number" step="0.5" value="'+settings.interval+'"></div>'
+    +'<div class="fr"><span>Count form lines (as halfway heights)</span><input id="b_form" type="checkbox" style="width:auto"'+(settings.formLines?' checked':'')+'></div>'
+    +'<div class="fr"><span>Find routes: show other choices up to (% slower than the fastest)</span><input id="b_slack" type="number" step="5" value="'+(settings.autoSlack||20)+'"></div>'
+    +'<div class="hd" style="padding-left:0">Riding speed (% of the speed on a flat, paved road)</div>';
+  for(const c in DEF_CLS)if(mbIs(c))h+='<div class="fr"><span><span class="sw" style="background:'+DEF_CLS[c].c+'"></span>'+DEF_CLS[c].l+'</span><input data-c="'+c+'" type="number" step="1" value="'+Math.round(settings.mult[c]*100)+'"></div>';
+  m.innerHTML=h+'<div class="rb" style="margin-top:12px"><button class="chip" id="b_reset">Reset riding to defaults</button><button class="btn" id="b_ok" style="margin-left:auto;padding:10px 20px">Done</button></div>';
+  $('modal').classList.add('on');
+  const upd=()=>{settings.mb={cls:$('b_cls').value,lv:$('b_lv').value,off:$('b_off').checked};const iv=parseFloat($('b_int').value);if(iv>0)settings.interval=iv;settings.formLines=$('b_form').checked;
+    const sl=parseFloat($('b_slack').value);if(sl>=0)settings.autoSlack=sl;m.querySelectorAll('[data-c]').forEach(i=>{const v=parseFloat(i.value);if(v>0)settings.mult[i.dataset.c]=v/100});saveSettings();recomputeSoon()};
+  m.querySelectorAll('input,select').forEach(i=>i.onchange=upd);$('b_ok').onclick=()=>{upd();$('modal').classList.remove('on')};
+  $('b_reset').onclick=()=>{settings.mb=null;for(const c in DEF_CLS)if(mbIs(c))settings.mult[c]=DEF_CLS[c].m;saveSettings();recomputeSoon();mbSettings()}}
 function openSettings(){
+  if(mbOn())return mbSettings();
   const m=$('mbox');m.replaceChildren();
   const h=document.createElement('div');
   let html='<h3>Analysis settings</h3><div class="note" style="padding:0 0 8px">These are rough assumptions. Change them to match how you run.</div>'
@@ -3023,9 +3205,10 @@ function openSettings(){
    +'<div class="fr"><span>Hilly terrain: extra metres per 5 m contour crossed off paths (scaled down for a smaller contour interval)</span><input id="s_cplx" type="number" step="0.5" value="'+(settings.cplx??9.4)+'"></div>'
    +'<div class="fr"><span>Running across a steep slope (extra metres per metre at gradient 1)</span><input id="s_side" type="number" step="0.05" value="'+(settings.sideF??0.44)+'"></div>'
    +'<div class="fr"><span>Terrain sensitivity (1 = normal, higher = terrain slows you more)</span><input id="s_tg" type="number" step="0.1" value="'+(settings.terrG||1)+'"></div>'
-   +'<div class="fr"><span>Contour interval (m)</span><input id="s_int" type="number" step="0.5" value="'+settings.interval+'"></div>'
+   +'<div class="fr"><span>Contour interval (m)</span><input id="s_int" type="number" step="0.5" value="'+ivl()+'"></div>'
    +'<div class="fr"><span>Count form lines (as halfway heights)</span><input id="s_form" type="checkbox" style="width:auto"'+(settings.formLines?' checked':'')+'></div>'
    +'<div class="fr"><span>Distance that counts as "on a path" (m)</span><input id="s_tol" type="number" step="0.5" value="'+settings.tol+'"></div>'
+   +(spOn()?'<div class="hd" style="padding-left:0">Sprint (beta)</div><div class="fr"><span>A 90° corner costs as much as this many metres</span><input id="s_spC" type="number" step="0.5" min="0" value="'+(settings.spC??4)+'"></div>':'')
    +(inOn()?'<div class="hd" style="padding-left:0">Indoor (beta): guesses, not measured</div><div class="fr"><span>Seconds lost at a 90° corner</span><input id="s_inC" type="number" step="0.1" min="0" value="'+(settings.inC??.9)+'"></div><div class="fr"><span>Seconds for one floor up</span><input id="s_inU" type="number" step="0.5" min="0" value="'+(settings.inUp??7)+'"></div><div class="fr"><span>Seconds for one floor down</span><input id="s_inD" type="number" step="0.5" min="0" value="'+(settings.inDown??5)+'"></div>':'')
    +'<div class="hd" style="padding-left:0">Routes stick to paths and better terrain</div>'
    +'<div class="fr"><span>Snap new points to paths and follow them</span><input id="s_snap" type="checkbox" style="width:auto"'+(settings.snap?' checked':'')+'></div>'
@@ -3035,8 +3218,8 @@ function openSettings(){
    +'<div class="fr"><span>Drift into better terrain beside the line (m)</span><input id="s_drift" type="number" step="1" value="'+settings.drift+'"></div>'
    +'<div class="fr"><span>Find routes: show other choices up to (% slower than the fastest)</span><input id="s_slack" type="number" step="5" value="'+(settings.autoSlack||20)+'"></div>'
    +'<div class="fr"><span>Boundary lines drawn in Condes may not be crossed (forbidden areas never may)</span><input id="s_bnd" type="checkbox" style="width:auto"'+(settings.boundBlk?' checked':'')+'></div>'
-   +'<div class="hd" style="padding-left:0">Speed by terrain (% of road pace)</div>';
-  for(const c in DEF_CLS)html+='<div class="fr"><span><span class="sw" style="background:'+DEF_CLS[c].c+'"></span>'+DEF_CLS[c].l+'</span><input data-c="'+c+'" type="number" step="1" value="'+Math.round(settings.mult[c]*100)+'"></div>';
+   +'<div class="hd" style="padding-left:0">Speed by terrain (% of road pace)</div>'+(spOn()?'<div class="note" style="padding:0 0 6px">For forest maps. Sprint maps have their own speeds, which cannot be changed yet.</div>':'');
+  for(const c in DEF_CLS)if(mbIs(c)===mbOn())html+='<div class="fr"><span><span class="sw" style="background:'+DEF_CLS[c].c+'"></span>'+DEF_CLS[c].l+'</span><input data-c="'+c+'" type="number" step="1" value="'+Math.round(settings.mult[c]*100)+'"></div>';
   html+='<div class="rb" style="margin-top:12px"><button class="chip" id="s_reset">Reset to defaults</button><button class="btn" id="s_ok" style="margin-left:auto;padding:10px 20px">Done</button></div>';
   m.innerHTML=html;$('modal').classList.add('on');
   const fill=()=>{$('s_pace').value=fmtT(settings.pace);$('s_climb').value=settings.climbS;$('s_tg').value=settings.terrG};
@@ -3056,13 +3239,14 @@ function openSettings(){
     {const hd=parseFloat($('s_hard').value);if(hd>=0.5&&hd<=2&&hd!==mapHard){mapHard=hd;hardSave()}}
     {const a=parseFloat($('s_desc').value);if(a>=-1&&a<=2)settings.descF=a;const cc=parseFloat($('s_cplx').value);if(cc>=0&&cc<=50)settings.cplx=cc;const b=parseFloat($('s_pclimb').value);if(b>=0&&b<=2)settings.pathClimb=b;const c=parseFloat($('s_side').value);if(c>=0&&c<=5)settings.sideF=c}
     if(Math.abs(settings.pace-p0)>0.5||settings.climbS!==c0||settings.terrG!==g0)own()}
-    const iv=parseFloat($('s_int').value);if(iv>0)settings.interval=iv;
+    const iv=parseFloat($('s_int').value);if(iv>0){if(spOn())settings.spInt=iv;else settings.interval=iv}
     const t=parseFloat($('s_tol').value);if(t>=0)settings.tol=t;
     settings.formLines=$('s_form').checked;settings.snap=$('s_snap').checked;settings.boundBlk=$('s_bnd').checked;
     const sm=parseFloat($('s_snapm').value);if(sm>=0)settings.snapM=sm;
     const gp=parseFloat($('s_gap').value);if(gp>=0)settings.gap=gp;
     const gt=parseFloat($('s_gapt').value);if(gt>=0)settings.gapTol=gt;
     const dr=parseFloat($('s_drift').value);if(dr>=0)settings.drift=dr;
+    if($('s_spC')){const v=parseFloat($('s_spC').value);if(v>=0&&v<=50)settings.spC=v}
     if($('s_inC'))for(const [e,q,mx] of [['s_inC','inC',10],['s_inU','inUp',120],['s_inD','inDown',120]]){const v=parseFloat($(e).value);if(v>=0&&v<=mx)settings[q]=v}
     const sl=parseFloat($('s_slack').value);if(sl>=0)settings.autoSlack=sl;
     m.querySelectorAll('[data-c]').forEach(i=>{const v=parseFloat(i.value);if(v>0)settings.mult[i.dataset.c]=v/100});
@@ -3354,7 +3538,7 @@ $('gRange').addEventListener('change',e=>e.target.blur());
   $('stage').addEventListener('change',e=>{if(mouse&&e.target.matches('select,[type=checkbox],[type=range]'))e.target.blur()})}
 for(const [id,t] of [['lPrev','Previous leg (←)'],['lNext','Next leg (→)'],['lExit','Leave leg view (Esc)'],['gPlay','Play (Space)'],['gBest','Jump to when the fastest route reaches the control (B)'],['crsb','C'],['legc','L'],['rtc','R'],['tglA','A'],['symb','Show or hide symbols (S)'],['aNew','N'],['aUndo','Ctrl+Z'],['aDone','Enter'],['zf','F'],['zi','+'],['zo','−']])$(id).title=t.length>2&&!/^(Enter|Ctrl.*)$/.test(t)?t:'Shortcut: '+t;
 // screen position of a control (used by automated tests)
-window.__wcdTest={lyBox:()=>window.__lyBox,setCls:(k,cls)=>{clsSet(courses[k],{cls});edRefresh()},lay:()=>({L:layouts,jobs:courses.filter(c=>c.seq.length>1).flatMap(lyJobs).map(j=>{const f=lyFrame(j.lay,j);return {co:j.co.name,cls:j.cls,lay:lyName(j.lay),pw:f.pw,ph:f.ph,l:f.l,t:f.t,mw:f.mw,mh:f.mh,x0:f.x-f.l/f.k,y0:f.y-f.t/f.k,out:f.out,k:f.k}})}),pdf:async(o)=>{const r=await prBuild({num:'n',by:'own',what:'maps',cs:courses.filter(c=>c.seq.length>1),...o},()=>{});return {d:r.data,note:[...r.note]}},mode:()=>mode,ver:()=>({at:verAt,dirty:verDirty(),list:verList.map(v=>({...v,state:0}))}),cls:()=>courses.map(co=>({n:co.name,cls:clsOf(co),run:clsRun(co),txt:runText(co)})),sts:()=>routes.map(r=>({key:r.key,st:r.st&&r.st.time,all:Object.fromEntries(Object.entries(r.sts||{}).map(([a,b])=>[a,b&&b.time]))})),base:n=>clsBase(n),show:n=>clsName(n),btn:()=>courses.map((c,k)=>clsBtn(k).textContent),total:k=>courseTotal(k).time,ed:()=>({on:edOn,c:edC,sel:edSel,at:edAt,tool:edTool,left:edQueue.size+(edBusy?1:0),map:mapQ.size,refind:refind.length,hist:edHist.length,edited,prev:!!edPrev,cross:edCross}),xml:()=>edXml(),out:()=>mapOut(),zip:zipOne,setDL:d=>{DL=d},old:()=>symOld,full:()=>fileObj(),prof:()=>routes.map(r=>r.st&&heightPts(r.st)),tot:k=>{const T=courseTotal(k);return {all:T.all,legs:T.legs.map(r=>r&&routes.indexOf(r)),net:T.net}},state:()=>stateObj(),ctls:()=>controls,seqs:()=>courses.map(c=>[c.name,c.seq]),ctl:code=>{const c=controls[code];if(!c)return null;const [X,Y]=toS(c.x,flipSum-c.y),k=view.w/W;return {x:(X-view.x)/k,y:(Y-view.y)/k}},auto:(k,i)=>autoLegs([[k,i]],false),enter:(k,i)=>enterLeg(k,i),cond:()=>({areas,bounds,lines,marks}),set:(k,v)=>{settings[k]=v},an:(P,run)=>{const s=withRun(run||null,()=>analyse({pts:P,net:0}));return {inv:s.invalid,streams:s.streams,streamPen:s.streamPen,bars:s.bars.map(b=>b.why),d:s.dist}},find:(a,b)=>{buildAN();buildPNet();return autoRoutes(a,b)},sym:(a)=>resolve(a[0],a[1]),grid:()=>AN,zoom:(x,y,w)=>zoomTo(x,y,w),dbg:()=>routes.filter(r=>r.st).map(r=>({n:r.name,bars:r.st.bars.map(b=>[b.why,Math.round(b.pos)]),by:r.st.by})),courses:()=>courses.map(c=>c.name+':'+(c.seq.length-1)),busy:()=>!!autoBusy,routes:()=>routes.map(r=>({auto:!!r.auto,time:r.st&&r.st.time,dist:r.st&&r.st.dist,invalid:r.st&&r.st.invalid,name:r.name,pts:r.pts,nC:r.st&&r.st.nC,nF:r.st&&r.st.nF,V:r.st&&r.st.V,key:r.key})),leg:()=>legView&&{a:courses[legView.k].seq[legView.i],b:courses[legView.k].seq[legView.i+1],n:courses[legView.k].seq.length-1}};
+window.__wcdTest={raster:()=>buildAN().sp,lyBox:()=>window.__lyBox,setCls:(k,cls)=>{clsSet(courses[k],{cls});edRefresh()},lay:()=>({L:layouts,jobs:courses.filter(c=>c.seq.length>1).flatMap(lyJobs).map(j=>{const f=lyFrame(j.lay,j);return {co:j.co.name,cls:j.cls,lay:lyName(j.lay),pw:f.pw,ph:f.ph,l:f.l,t:f.t,mw:f.mw,mh:f.mh,x0:f.x-f.l/f.k,y0:f.y-f.t/f.k,out:f.out,k:f.k}})}),pdf:async(o)=>{const r=await prBuild({num:'n',by:'own',what:'maps',cs:courses.filter(c=>c.seq.length>1),...o},()=>{});return {d:r.data,note:[...r.note]}},mode:()=>mode,ver:()=>({at:verAt,dirty:verDirty(),list:verList.map(v=>({...v,state:0}))}),cls:()=>courses.map(co=>({n:co.name,cls:clsOf(co),run:clsRun(co),txt:runText(co)})),sts:()=>routes.map(r=>({key:r.key,st:r.st&&r.st.time,all:Object.fromEntries(Object.entries(r.sts||{}).map(([a,b])=>[a,b&&b.time]))})),base:n=>clsBase(n),show:n=>clsName(n),btn:()=>courses.map((c,k)=>clsBtn(k).textContent),total:k=>courseTotal(k).time,ed:()=>({on:edOn,c:edC,sel:edSel,at:edAt,tool:edTool,left:edQueue.size+(edBusy?1:0),map:mapQ.size,refind:refind.length,hist:edHist.length,edited,prev:!!edPrev,cross:edCross}),xml:()=>edXml(),out:()=>mapOut(),zip:zipOne,setDL:d=>{DL=d},old:()=>symOld,full:()=>fileObj(),prof:()=>routes.map(r=>r.st&&heightPts(r.st)),tot:k=>{const T=courseTotal(k);return {all:T.all,legs:T.legs.map(r=>r&&routes.indexOf(r)),net:T.net}},state:()=>stateObj(),ctls:()=>controls,seqs:()=>courses.map(c=>[c.name,c.seq]),ctl:code=>{const c=controls[code];if(!c)return null;const [X,Y]=toS(c.x,flipSum-c.y),k=view.w/W;return {x:(X-view.x)/k,y:(Y-view.y)/k}},auto:(k,i)=>autoLegs([[k,i]],false),enter:(k,i)=>enterLeg(k,i),cond:()=>({areas,bounds,lines,marks}),set:(k,v)=>{settings[k]=v},an:(P,run)=>{const s=withRun(run||null,()=>analyse({pts:P,net:0}));return {t:s.time,inv:s.invalid,streams:s.streams,streamPen:s.streamPen,bars:s.bars.map(b=>b.why),d:s.dist}},find:(a,b)=>{buildAN();buildPNet();return autoRoutes(a,b)},sym:(a)=>resolve(a[0],a[1]),grid:()=>AN,zoom:(x,y,w)=>zoomTo(x,y,w),dbg:()=>routes.filter(r=>r.st).map(r=>({n:r.name,bars:r.st.bars.map(b=>[b.why,Math.round(b.pos)]),by:r.st.by})),courses:()=>courses.map(c=>c.name+':'+(c.seq.length-1)),busy:()=>!!autoBusy,routes:()=>routes.map(r=>({auto:!!r.auto,time:r.st&&r.st.time,dist:r.st&&r.st.dist,invalid:r.st&&r.st.invalid,name:r.name,pts:r.pts,nC:r.st&&r.st.nC,nF:r.st&&r.st.nF,V:r.st&&r.st.V,key:r.key})),leg:()=>legView&&{a:courses[legView.k].seq[legView.i],b:courses[legView.k].seq[legView.i+1],n:courses[legView.k].seq.length-1}};
 
 // ================= COURSE EDITING =================
 // Controls and courses can be changed in the app. The file itself is never changed: the edited set is kept next to it in
@@ -4539,7 +4723,7 @@ const lyAt=(p,w,h,f)=>({x:Math.max(0,Math.min(f.pw-w,p.h==='l'?p.x:p.h==='r'?f.p
 function lyPin(x,y,w,h,f){const r=v=>Math.round(v*10)/10,m=x+w/2-f.pw/2,t=y+h/2<f.ph/2;return {...(Math.abs(m)<.3?{h:'c',x:0}:m<0?{h:'l',x:r(x)}:{h:'r',x:r(f.pw-x-w)}),v:t?'t':'b',y:r(t?y:f.ph-y-h)}}
 const lyEvent=l=>{const q=l.items.find(q=>q.k==='title'&&q.text&&!/\{/.test(q.text));return q?q.text.split('\n')[0]:mapName(fileName)};
 function lyText(l,q,j){ // the text of an item, with {fields} filled in
-  const cls=j.relay?[]:(j.cls||[]).map(clsName),V={event:mapName(fileName),course:j.name,class:cls.join(', '),length:courseKm(j.co),climb:/\{climb\}/i.test(q.text||'')?dsClimb(j.co):'',controls:String(j.co.seq.filter(c=>controls[c].type===0).length),scale:prSc(l.scale),contours:settings.interval+' m',date:localDay(Date.now())};
+  const cls=j.relay?[]:(j.cls||[]).map(clsName),V={event:mapName(fileName),course:j.name,class:cls.join(', '),length:courseKm(j.co),climb:/\{climb\}/i.test(q.text||'')?dsClimb(j.co):'',controls:String(j.co.seq.filter(c=>controls[c].type===0).length),scale:prSc(l.scale),contours:ivl()+' m',date:localDay(Date.now())};
   if(q.text)return q.text.replace(/\{(\w+)\}/g,(m,k)=>V[k.toLowerCase()]??m);
   return q.k==='title'?V.event:q.k==='scale'?'Scale '+V.scale+(inOn()?'':' · contours '+V.contours):q.k==='info'?[...(cls.length?[V.class]:[]),...(cls.length===1&&(cls[0]===j.name||j.cls[0]===j.name)?[]:[j.name]),V.length].join(' · '):''}
 function lyItems(l,f,j){ // every item with its box and how to draw it
@@ -6376,7 +6560,7 @@ function iofArt(ob,s){
   return [...L.entries()].flatMap(([c,a])=>a.map(q=>[c,q]))}
 // what the object means for the route times. Riding and ski tracks count as the paths and roads a runner would see
 const IOF_AS={ismtbom:{410:'411',815:'503',816:'505',817:'504',818:'505',819:'504',820:'506',821:'504',822:'507',824:'401',826:'403',827:'508.1',828:'508.1',829:'508.1',830:'508.1','825.1':'405','825.2':'405'},isskiom:{805:'503',806:'503',807:'503'},issprom:{'501.6':'503','501.7':'503','501.8':'503','501.9':'503','501.16':'503','501.17':'503','501.18':'503','501.19':'503'}};
-function iofFeat(ob,s){const h=iofGet(s.lib),old=symOld,F=[];symOld=false;try{h.feat(iofEl(ob,s),{...h.syms[s.ref],code:(IOF_AS[s.lib]||{})[s.code]||s.code},F)}finally{symOld=old}
+function iofFeat(ob,s){const h=iofGet(s.lib),old=symOld,F=[];symOld=false;try{h.feat(iofEl(ob,s),{...h.syms[s.ref],code:(mbOn()?{}:IOF_AS[s.lib]||{})[s.code]||s.code},F)}finally{symOld=old}
   if(old&&MD.kind==='ocd')for(const f of F)f.properties.sym+=1e7;return F} // 1e7: this number is already one of ISOM 2017, see symFix
 // ---- saving ----
 // the symbols that the fieldwork uses and the map lacks: {key: {id: set, ref: its place in the set}}, and the new colours, top first

@@ -90,6 +90,7 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 - Fitted on leg times from four public races in 2026 with GPS tracks on o-track.dk: 870 tracks and 14,349 legs. The scripts are in `tools/gps-fit/`. They download to `/tmp/gps`, and no tracks are kept here.
 - Error on legs left out of the fit: 11.1 %. Which of two route types was faster: 78 % right.
 - The split between path sizes is an estimate. Only narrow paths against wide roads was measured.
+- Sprint speeds were fitted apart, see "Sprint maps (beta)".
 - Free 30 m height models see tree tops and cannot be used for slopes in forest.
 
 ## Counterflow, course check, relays
@@ -175,7 +176,19 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 
 ## Maps the route finder is not made for
 
-Speeds and rules are those of running in the forest. `runKind()` gives '' for a forest map, else `issprom`, `ismtbom` or `isskiom`, from the name of the symbol set, the symbols, and last the scale. Then `rkCard` puts a warning on top of the lists with routes or times, `rkTag` marks each time, and `rkPill` labels the map in Routes. When routes for one of these maps are really made, take that set out of `RK` and let `runKind()` return '' for it, and change the texts on the front page, in New map and in the README.
+Speeds and rules are those of running in the forest. `runKind()` gives '' for a forest map, else `issprom`, `ismtbom` or `isskiom`, from the name of the symbol set, the symbols, and last the scale. Then `rkCard` puts a warning on top of the lists with routes or times, `rkTag` marks each time, and `rkPill` labels the map in Routes. Sprint, MTBO and indoor routes are betas with a softer warning of their own (`SP_NOTE` for sprint). When routes for one of these maps are proven, take that set out of `RK` and let `runKind()` return '' for it, and change the texts on the front page, in New map and in the README.
+
+**MTBO (beta).** Mountain bike maps have their own block, "MTBO ROUTES" (names `mb*`, asked for with `mbOn()`). The search and `analyse()` are those of the forest; only what they read is different: `MB_LINE` and `MB_AREA` (what the symbols of ISMTBOM 2022 and 2010 mean), the `mb*` classes in `DEF_CLS` (riding speeds) and `MB_RUN` (riders, elite only: M21 and W21). The ground off the tracks is closed unless the map allows riding there or Settings allow pushing. A zigzag line (716, 711) closes the track it runs along (`mbShut`). Speeds per track class are the middle of the ranges in the specification. The riders' speeds and the cost of climb are estimates, not measured, so the warning stays (`MB_NOTE`). Not read: one-way tracks (841) and obstacles on a track (717).
+
+## Sprint maps (beta)
+
+- Block "SPRINT ROUTES" (names `sp*`, asked for with `spOn()`). `spBuild` makes one raster of the whole map, 0.33 m per cell (at most 12 million cells): what blocks (`SP_BLOCK`, `SP_WALL`) and what one runs on (`SP_AREA`, `SP_LINE`, classes in `SP_CLS`). Things that cost time to get over are in `SP_CROSS`. `SP_OLD` translates the numbers of ISSOM 2007.
+- `spRoutes` cuts a window around the leg and searches with `inFind`, the search for indoor maps, so that corners cost time. The window grows until no faster way can lie outside it. The extra fields `v`, `tc`, `an`, `rad`, `dry`, `same` and `pull` of the window change `inFind` for sprint only. After a change there, run `t22.js` as well.
+- `pull` tightens a line from both ends. `spHit` looks at every cell a line touches. `analyse()` looks at samples only, so a pulled line always passes there too. `spSame` drops a line as "the same way" when less than 2 m² of blocked ground lies between it and another.
+- Speeds come from the leg times of one race (about 2,400 legs). GPS is metres off between buildings, so it only told which way a runner took. The line and its length came from the map. Found: grass as fast as paved within 5 %, trees and green clearly slower, paving 1.07 times the pace of a forest road, no slowing in narrow places. A corner of 90° costs 1 to 8 m of flat running, depending on how it is fitted: 4 m is used (`spC` in Settings).
+- Estimates, not measured: water, obstacles, stairs, low walls and fences.
+- Check on the same race: half of the runners took the way RouteLab calls fastest, three of four took one of the ways it shows. The speeds were fitted on that race, so this is no independent test. The warning stays until other races are checked.
+- Not known to the search: levels at bridges, one-way or closed streets not on the map, and on which side of a wall a control hangs (`SP_FREE`: nothing blocks within 2.5 m of a control).
 
 ## Indoor maps (beta)
 
@@ -204,6 +217,8 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `t3.js` takes a `_RouteLab.zip` from AutOmap. `t4.js` makes a field sheet and reads it back from a simulated scan and photo, and needs `pdftoppm` and Python with Pillow and numpy.
 - `t15.js map.wcd pc|phone 1..6` routes after a map change. `t16.js map.wcd isom|issprom|ismtbom|isskiom|map|routes` impassable symbols and barriers.
 - `t22.js pc|phone` indoor routes on a made-up building with three floors: linking stairs, doors, corners, one-way passages, warnings, PDF (needs `pdftoppm`), saving. It needs no map of your own.
+- `t23.js pc|phone` route choices on a made-up mountain bike map. It needs no map of your own.
+- `t24.js pc|phone` sprint routes on a made-up town. It needs no map of your own.
 - `t21.js pc|phone` the warning on sprint, mountain bike and ski maps. It needs no map of your own.
 - `mapper.sh` takes a screenshot of a file opened in OpenOrienteering Mapper.
 - In the browser, `window.__wcdTest`, `window.__dem` and `window.__mt` give tests access to the app.
