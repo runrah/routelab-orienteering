@@ -108,6 +108,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .cls span i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
 .warn{color:#b3261e;font-size:13px;margin:4px 0}
 .note{color:var(--mut);font-size:12px;padding:6px 8px}
+.rkw{border:2px solid #b3261e;border-radius:10px;background:#fdecea;color:#5c120d;padding:8px 10px;margin:4px 4px 8px;font-size:13px}.rkw b{display:block;color:#b3261e;font-size:14px}
+#rkp{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--dock) + 10px);z-index:2;display:none;pointer-events:none;background:#b3261e;color:#fff;border-radius:999px;padding:6px 12px;font:600 12px system-ui;white-space:nowrap;box-shadow:0 1px 4px #0005}#rkp.on{display:block}
 .rb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .rb input{width:92px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:14px system-ui}
 #gen{position:fixed;inset:0;z-index:12;background:var(--bg);display:none;flex-direction:column}
@@ -224,6 +226,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
   #rail #ghost .gr{flex-wrap:wrap}#rail #ghost input{order:3;flex:1 0 100%}#rail #gTime{flex:1;text-align:center;font-size:14px}
   #rail #gInfo{flex-direction:column;gap:3px}
   .tbl kbd{display:inline-block;min-width:24px;text-align:center;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 6px;font:600 12px system-ui;background:var(--bg)}
+  #rkp{left:calc(50% + var(--rail)/2)}
   #toast{left:calc(50% + var(--rail)/2);max-width:calc(90% - var(--rail));bottom:calc(80px + env(safe-area-inset-bottom))}
   #modal,#nw{position:fixed;align-items:center;justify-content:center}
   #mbox,#nwb{width:min(560px,92vw);max-height:86vh;border-radius:16px}
@@ -242,6 +245,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
   <button class="btn sec" id="nwNew">New map</button>
   <input id="file" type="file" multiple hidden>
   <input id="jfile" type="file" accept=".json,application/json,text/plain" hidden>
+  <p style="font-size:12px;margin:0"><b>Routes and times are only made for forest maps so far.</b> Do not trust them on sprint, mountain bike (MTBO) or ski maps yet.</p>
   <p style="font-size:12px;margin:0">Changed the file in Condes? Open it again here and your routes come along.</p>
   <div id="recent"></div>
   <div id="err"></div>
@@ -256,6 +260,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
   <svg id="ov" xmlns="http://www.w3.org/2000/svg"></svg>
   <div id="legbar"><button class="chip" id="lPrev">‹</button><span id="lLab"></span><button class="chip" id="lNext">›</button><button class="chip" id="lExit">✕</button></div>
   <div id="ghost"><div class="gr"><button class="chip" id="gPlay" title="Play">▶</button><input id="gRange" type="range" min="0" max="100" step="1" value="0"><span id="gTime">0:00</span><button class="chip" id="gBest" title="Jump to when the fastest route reaches the control">⚑</button></div><div id="gInfo"></div></div>
+  <div id="rkp" role="note"></div>
   <button class="chip" id="pshow">« Show panel</button>
   <div id="zoom"><button id="zi">+</button><button id="zo">−</button><button id="zf" style="font-size:13px">Fit</button></div>
   <div id="sheet"><header><span id="tabs"></span><button class="chip" id="shx" title="Hide the panel (P)" aria-label="Hide the panel">»</button></header><div id="list"></div></div>
@@ -742,7 +747,6 @@ async function load(file,state){
     if(bare&&!cfWait){edEnter(true);if(!$('sheet').classList.contains('open'))tgl()}
     else if(mine&&!state)toast('Your course changes are back on this map',3000);
     else if(c.odd&&c.odd.length)toast('Part of the control description could not be read for '+c.odd.slice(0,5).join(', ')+(c.odd.length>5?' and '+(c.odd.length-5)+' more':'')+'. Compare with Condes.',7000);
-    if(omap&&/ISSOM|ISSprOM|ISMTBOM|ISSkiOM/.test(ocad.set))toast('This map does not use the forest symbols (ISOM). Running times are less reliable here.',6000);
     // an earlier version of this file (same name, other content): its routes, hardness and height model come along
     let prev=null;if(!state)try{prev=await findPrev(b)}catch(e){console.error(e)}
     await rememberMap(file,b);
@@ -840,6 +844,7 @@ function symMenu(){
 function toggleSyms(){if(hidS){show=hidS;hidS=null}else{hidS={...show};for(const k in show)show[k]=false}}
 $('legc').onclick=()=>{if(legView){exitLeg(true);return}const s=active.size?[...active]:hiddenC||[0],k=Math.min(...s);if(edOn&&edC<0)edPick(k);enterLeg(k,0)};
 function buildList(){
+  rkPill();
   useRuns();
   const hadSide=$('stage').classList.contains('side');
   const tabs=$('tabs');tabs.replaceChildren();
@@ -2321,7 +2326,7 @@ async function autoLegs(list,skipDrawn){
   const stopped=autoBusy==='stop';autoBusy=false;
   $('msg').classList.remove('on');$('msg').textContent='Reading map…';
   recompute();updateLabel();buildList();drawOv();
-  toast(stopped?'Stopped. '+made+' routes found.':made?'Found '+made+' route choice'+(made>1?'s':'')+(legs>1?' on '+(legs-none)+' legs':'')+'.'+(none?' No passable route on '+(none>4?none+' legs':noneL.join(', '))+'.':'')+' Estimates from the map only: check them before you trust them.':'No passable route found'+(none?' (barriers or forbidden areas in the way)':'')+'.',none&&made?9000:4200);
+  toast(stopped?'Stopped. '+made+' routes found.':made?'Found '+made+' route choice'+(made>1?'s':'')+(legs>1?' on '+(legs-none)+' legs':'')+'.'+(none?' No passable route on '+(none>4?none+' legs':noneL.join(', '))+'.':'')+(runKind()?' Do not trust them: '+RK[runKind()][0]+' routes are not made yet.':' Estimates from the map only: check them before you trust them.'):'No passable route found'+(none?' (barriers or forbidden areas in the way)':'')+'.',none&&made?9000:4200);
 }
 function recompute(key){ // key: only the routes of this leg changed
   regroup();
@@ -2519,7 +2524,7 @@ function routeCard(r,group,fastest,shortD,minV){
     h+='<div class="mg"><div>Length<b>'+fmtD(st.dist)+(cmp?sm(dd<1?'shortest':'+'+fmtD(dd)):'')+'</b></div>'
       +(st.dirOK?'<div>Climb<b>'+hm(st.up)+sm('↑')+' '+hm(st.down)+sm('↓')+(E&&E.base!==r?sm(' +'+hm(ex)):'')+'</b></div>'
         :'<div>Extra climb<b>'+(E?(E.base===r?'0 hm'+sm('least'):'+'+hm(ex)):'–'+sm('draw another route to compare'))+'</b></div>')
-      +'<div>Est. time<b>'+fmtT(st.time)+'</b></div><div>Lines crossed<b>'+st.nC+sm('contours')+(st.nF?' + '+st.nF+sm('form lines'):'')+'</b></div>'
+      +'<div>Est. time'+rkTag()+'<b>'+fmtT(st.time)+'</b></div><div>Lines crossed<b>'+st.nC+sm('contours')+(st.nF?' + '+st.nF+sm('form lines'):'')+'</b></div>'
       +'<div>Pace<b>'+fmtT(st.time/(st.dist/1000))+' /km</b></div><div>Effort<b>'+fmtD(st.effort)+'</b></div></div>';
     if(legView&&r.ok&&fastest!==null&&multi&&st.time>fastest+0.5&&st.prof){const dm=distAtTime(st,fastest),left=st.dist-dm;
       h+='<div class="note" style="padding:0 0 4px">When the fastest route reaches the control, this runner is still '+Math.round(left)+' m from it ('+fmtT(st.time-fastest)+' behind).</div>'}
@@ -2595,7 +2600,7 @@ function totalCard(k){
   let h='<div class="rh"><span class="sw" style="background:'+COLORS[k%COLORS.length]+'"></span><span>Course total · '+esc(co.name)+'</span>'+(T.all?'':'<span class="bd bad">'+T.n+' of '+T.legs.length+' legs</span>')+'</div>';
   h+='<div class="rb" style="margin:0 0 6px"><i data-a="cls"></i><span class="note" style="padding:0">Times for '+esc(runText(co))+'</span></div>';
   h+='<div class="mg"><div>Length'+(T.all?'':' (so far)')+'<b>'+fmtD(T.dist)+'</b></div><div>Total climb'+(T.demAll?'':' (est.)')+'<b>'+(T.demAll?'':'≈ ')+hm(T.climb)+'</b></div>'
-    +'<div>Est. time<b>'+fmtT(T.time)+'</b></div><div>Contours crossed<b>'+Math.round(T.V)+' m <span style="font-size:12px;font-weight:400;color:var(--mut)">up+down</span></b></div></div>';
+    +'<div>Est. time'+rkTag()+'<b>'+fmtT(T.time)+'</b></div><div>Contours crossed<b>'+Math.round(T.V)+' m <span style="font-size:12px;font-weight:400;color:var(--mut)">up+down</span></b></div></div>';
   if(T.demAll)h+='<div class="note" style="padding:2px 0 0">From the height model: start '+Math.round(T.hStart)+' m, finish '+Math.round(T.hEnd)+' m.</div>';
   h+='<div'+(T.demAll?' style="display:none"':'')+'><div class="rb" style="font-size:13px">Finish is <select><option value="">not set</option><option value="up">higher than start</option><option value="down">lower than start</option><option value="same">same height</option></select>'
     +'<span class="hm"'+(T.hs.dir==='up'||T.hs.dir==='down'?'':' style="display:none"')+'> by <input type="number" inputmode="decimal" min="0" step="1" placeholder="m" value="'+(T.hs.m||'')+'" style="width:64px"> m</span></div>'
@@ -2625,7 +2630,7 @@ function totalCard(k){
   return d;
 }
 function renderAnalysis(l){
-  profMark=null;
+  profMark=null;rkCard(l);
   const intro=document.createElement('div');intro.className='note';
   if(legView){
     const co=courses[legView.k],i=legView.i,a=controls[co.seq[i]],b=controls[co.seq[i+1]];
@@ -2662,7 +2667,20 @@ function renderAnalysis(l){
   l.appendChild(n);
 }
 const AN_k=()=>mapScale/100000;
-function clsLabel(){return (mapHard!==1?'Forest hardness '+mapHard.toFixed(2)+' for this map. ':'')+(courses.some(clsRun)?'Times follow the class of each course (see Classes). Without one: ':'')+(settings.runCls&&settings.level!=='custom'?'Times are for '+clsName(settings.runCls)+', '+(settings.level==='top'?'top level':'middle of the field')+' (from GPS tracks of four races in 2026; change in Settings).':'Times use your own pace ('+fmtT(settings.pace)+' /km on road).')}
+// ---- maps that the route finder is not made for: the speeds and rules are those of running in the forest ----
+const RK={issprom:['Sprint','a sprint map','running in a town'],ismtbom:['MTBO','a mountain bike map','riding a bike'],isskiom:['Ski','a ski map','skiing']};
+let rkFor=null,rkIs='';
+// '' = a forest map, else the symbol set whose routes cannot be trusted yet. By the name of the set, its symbols, and last the scale
+function runKind(){
+  if(!MD)return '';if(rkFor===MD)return rkIs;rkFor=MD;
+  const id=MD.setId||'',sp=MD.iof?MD.iof.spec:'',n=r=>MD.syms.filter(s=>!s.hid&&/^8\d\d/.test(s.key)&&r.test(s.name)).length>2;
+  return rkIs=/ISSOM|spr/i.test(id)?'issprom':/mtb/i.test(id)?'ismtbom':/ski/i.test(id)?'isskiom':/ISOM/i.test(id)?'':sp&&sp!=='isom'?sp
+    :n(/\brid(e|ing|eable)\b|mtb|cykel|sykkel/i)?'ismtbom':n(/\bski|skid|løype/i)?'isskiom':mapScale<=(sp?4000:5000)?'issprom':''}
+const rkTag=()=>runKind()?' <span style="color:#b3261e;font-weight:700">not reliable</span>':'';
+const rkHtml=()=>{const q=RK[runKind()];return q?'<div class="rkw" role="note"><b>⚠ Do not trust the routes and times here</b>This is '+q[1]+'. RouteLab only knows running in the forest so far, not '+q[2]+', so both the routes and the times can be wrong. '+q[0]+' routes are not made yet.</div>':''};
+const rkCard=l=>{const h=rkHtml();if(h)l.insertAdjacentHTML('beforeend',h)};
+function rkPill(){const q=RK[runKind()],e=$('rkp');e.textContent=q?'⚠ '+q[0]+' routes cannot be trusted yet':'';e.classList.toggle('on',!!q&&mode==='r'&&courses.length+routes.length>0)}
+function clsLabel(){return 'Speeds and rules are for running in the forest. '+(mapHard!==1?'Forest hardness '+mapHard.toFixed(2)+' for this map. ':'')+(courses.some(clsRun)?'Times follow the class of each course (see Classes). Without one: ':'')+(settings.runCls&&settings.level!=='custom'?'Times are for '+clsName(settings.runCls)+', '+(settings.level==='top'?'top level':'middle of the field')+' (from GPS tracks of four races in 2026; change in Settings).':'Times use your own pace ('+fmtT(settings.pace)+' /km on road).')}
 function fitRoute(r){
   if(r.pts.length<2)return;
   fitPts(r.pts.map(p=>[p[0],flipSum-p[1]]),600);
@@ -4015,6 +4033,7 @@ function sgOpen(m){ // from the counterflow card: solutions for this place
 }
 function sgRender(l){
   if(!AN){l.innerHTML='<div class="note">Preparing the check…</div>';setTimeout(()=>{try{buildAN()}catch(e){console.error(e)}if(tab==='x')buildList()},40);return}
+  rkCard(l);
   let C;try{C=sgCheck()}catch(e){console.error(e);l.textContent='The check failed: '+e.message;return}
   const add=(cls,html,to)=>{const d=document.createElement('div');d.className=cls;d.innerHTML=html;(to||l).appendChild(d);return d},num=(k,w)=>'<input type="number" min="0" data-k="'+k+'" value="'+sgS(k)+'" style="width:'+(w||58)+'px">';
   const card=(p)=>{const on=sgSel&&sgSel.id===p.id,[t,s]=sgTitle(p),d=add('rc'+(on?' cur sgon':''),'<div class="rh" style="margin:0;cursor:pointer"><span>'+esc(t)+'</span><button class="chip" data-a="ok" style="margin-left:auto">'+(p.ok?'Undo':'OK')+'</button></div><div class="big" style="margin:2px 0 0;cursor:pointer">'+esc(s)+'</div>');
@@ -4696,11 +4715,12 @@ function prDialog(pre){
     b.disabled=false};
 }
 function renderEdit(l){
+  rkCard(l);
   const div=(cls,html)=>{const d=document.createElement('div');d.className=cls;d.innerHTML=html;l.appendChild(d);return d},co=courses[edC],act=(d,a,fn)=>{const b=d.querySelector('[data-a="'+a+'"]');if(b)b.onclick=fn};
   if(edPrev){const d=div('rc','An earlier version of this file has courses you changed here in RouteLab'+(edPrev.saved?' ('+esc(new Date(edPrev.saved).toLocaleDateString())+')':'')+'. This version shows the courses from the file.<div class="rb"><button class="chip" data-a="use">Use my changes instead</button><button class="chip" data-a="no">Hide this</button></div>');
     act(d,'use',()=>{const p=edPrev;edPrev=null;if(legView)exitLeg(false);edDo(()=>{edPut(p);edC=-1;active.clear();edSel=''})});act(d,'no',()=>{edPrev=null;edRefresh()})}
   if(co){
-    const T=edTime(edC),d=div('hd','<span class="sw" style="background:'+COLORS[edC%COLORS.length]+'"></span>'+esc(co.name)+'<div class="mg" style="font-weight:400"><div>Length<b>'+courseKm(co)+'</b></div><div>Est. time'+(T.n<T.m?' ('+T.n+' of '+T.m+' legs)':'')+'<b>'+(T.n?fmtT(T.t):'–')+'</b></div></div><div class="rb"><button class="chip" data-a="name">Rename</button><i data-a="cls"></i><button class="chip" data-a="copy">Copy</button><button class="chip" data-a="del">Delete course</button><button class="chip" data-a="desc">Descriptions</button><button class="chip" data-a="lay">Print layout'+(layouts.list.length?': '+esc([...new Set(lyJobs(co).map(j=>lyName(j.lay)))].join(', ')):'')+'</button><button class="chip" data-a="find">⚡ Find missing routes</button></div>');
+    const T=edTime(edC),d=div('hd','<span class="sw" style="background:'+COLORS[edC%COLORS.length]+'"></span>'+esc(co.name)+'<div class="mg" style="font-weight:400"><div>Length<b>'+courseKm(co)+'</b></div><div>Est. time'+rkTag()+(T.n<T.m?' ('+T.n+' of '+T.m+' legs)':'')+'<b>'+(T.n?fmtT(T.t):'–')+'</b></div></div><div class="rb"><button class="chip" data-a="name">Rename</button><i data-a="cls"></i><button class="chip" data-a="copy">Copy</button><button class="chip" data-a="del">Delete course</button><button class="chip" data-a="desc">Descriptions</button><button class="chip" data-a="lay">Print layout'+(layouts.list.length?': '+esc([...new Set(lyJobs(co).map(j=>lyName(j.lay)))].join(', ')):'')+'</button><button class="chip" data-a="find">⚡ Find missing routes</button></div>');
     d.querySelector('[data-a=cls]').replaceWith(clsBtn(edC));
     act(d,'name',()=>edAsk('Course name',co.name,v=>{v=v.trim();if(!v)return 'Type a name.';if(courses.some(c=>c!==co&&c.name===v))return 'Another course has this name.';edDo(()=>{if(heights[co.name]){heights[v]=heights[co.name];delete heights[co.name]}{const o={...classes[co.name],cls:clsOf(co).slice()};delete classes[co.name];classes[v]={run:'',lv:'',...o,f:clsF(v)}}const c=courses[edC];if(c.was===undefined)c.was=c.name;for(const q of relays)q.src=q.src.map(n=>n===c.name?v:n);lyRename(c.name,v);c.name=v})}));
     act(d,'copy',()=>{edDo(()=>{let n=co.name+' copy',i=2;while(courses.some(c=>c.name===n))n=co.name+' copy '+i++;courses.push({...co,name:n,seq:co.seq.slice(),was:''});{const s=clsRun(co),o=classes[co.name]||{};classes[n]={cls:[],f:clsF(n),run:o.run||(s?s.c:''),lv:o.lv||''}}if(layouts.use[co.name])layouts.use[n]=layouts.use[co.name];edC=courses.length-1;active=new Set([edC])});toast('You are now editing '+courses[edC].name)});
@@ -5490,7 +5510,7 @@ function offerRoutes(){
   offerDue=false;if(edOn)return;
   const key='wcdviewer.noask.'+baseName(fileName),w=legsWithout(),N=w.todo.length,m=$('mbox'),n=(k,t)=>k+' '+t+(k===1?'':'s');
   if(!N)return;try{if(localStorage.getItem(key))return}catch(e){}
-  m.innerHTML='<h3>Find routes for all courses?</h3><div style="padding:0 0 8px">'+(N===w.legs?'This map has no routes yet: <b>'+n(N,'leg')+'</b> on '+n(w.courses,'course')+'.'
+  m.innerHTML='<h3>Find routes for all courses?</h3>'+rkHtml()+'<div style="padding:0 0 8px">'+(N===w.legs?'This map has no routes yet: <b>'+n(N,'leg')+'</b> on '+n(w.courses,'course')+'.'
       :'<b>'+N+' of '+n(w.legs,'leg')+'</b> '+(N===1?'has':'have')+' no route yet, on '+n(w.courses,'course')+'. The routes you already have stay as they are.')+'</div>'
     +'<div class="note" style="padding:0 0 10px">RouteLab searches the map for up to 3 route choices per leg.'+(N>10?' With this many legs it can take a few minutes on a phone.':'')+' If you cancel on the way, the routes found so far are kept.</div>'
     +(q=>'<div class="rb" style="margin:0 0 8px"><span style="flex:1 1 180px">'+(q?n(q,'course')+' without a class'+(q===1?' uses':' use')+' the speed in Settings.':'Every course uses the speed of its class.')+'</span><button class="chip" id="of_cls">Classes…</button></div>')(courses.filter(c=>c.seq.length>1&&!clsRun(c)).length)
@@ -7107,7 +7127,7 @@ async function nwOpen(){
       +'<label for="nw_w">Size of the area</label><div class="nr"><input id="nw_w" type="number" min="50" max="30000" inputmode="numeric" aria-label="Metres from west to east" placeholder="'+K[3][0]+'"><span>×</span><input id="nw_h" type="number" min="50" max="30000" inputmode="numeric" aria-label="Metres from south to north" placeholder="'+K[3][1]+'"><span>m</span></div>'
       +'<label for="nw_a">Middle of the map (optional)</label><input id="nw_a" placeholder="55.6761, 12.5683" autocomplete="off" style="width:100%"><div class="note" id="nw_t" style="padding:4px 0 0"></div>'
       +'<div class="warn" id="nw_e"></div><div class="rb" style="margin-top:14px"><button class="btn" id="nw_ok">Start with an empty map</button></div>'
-      +(NW.set==='isom'?'<div class="rb" style="margin-top:8px"><button class="btn sec" id="nw_g">Make it from laser data…</button></div><div class="note" style="padding:6px 0 0">Laser data (.laz) gives you a first draft of the map to correct.</div>':'<div class="note" style="padding:8px 0 0">Making a map from laser data works only with the forest symbols so far.</div>')
+      +(NW.set==='isom'?'<div class="rb" style="margin-top:8px"><button class="btn sec" id="nw_g">Make it from laser data…</button></div><div class="note" style="padding:6px 0 0">Laser data (.laz) gives you a first draft of the map to correct.</div>':'<div class="note" style="padding:8px 0 0">Making a map from laser data works only with the forest symbols so far.</div><div class="warn">Routes and times cannot be trusted on this kind of map yet: they are only made for the forest.</div>')
       +'<div class="rb" style="margin-top:8px"><button class="btn sec" id="nw_x" style="margin-left:auto;padding:10px 20px">Cancel</button></div>';
     B.scrollTop=keep;$('nw_n').value=NW.name;$('nw_s').value=NW.scale;$('nw_w').value=NW.w||'';$('nw_h').value=NW.h||'';$('nw_a').value=NW.at;
     const say=()=>{const a=nwAt(NW.at),T=$('nw_t');if(a){const z=nwZone(a[0],a[1]),q=nwNorth(a[0],a[1],z);T.textContent='UTM zone '+z+'. Magnetic north is up, '+Math.abs(q.griv).toFixed(1)+'° '+(q.griv<0?'west':'east')+' of the grid.'}else T.textContent=a===null?'Two numbers in degrees, such as 55.6761, 12.5683.':'Copy the coordinates of the place from a map on your phone or computer. Then the map gets real coordinates and magnetic north, which a height model and laser data need. It cannot be added later in RouteLab.'};say();
@@ -7327,7 +7347,7 @@ $('nwNew').onclick=nwOpen;
 window.__nw={open:nwOpen,omap:nwOmap,ocd:nwOcd,utm:nwUtm,north:nwNorth,at:nwAt,zone:nwZone};
 window.__gen={get s(){return GN},open:gnOpen,files:gnFiles,make:gnMake,add:()=>gnAdd(GN.res),ll:gnLL,q:gnOsmQ};
 setMapTab(mtTab);
-window.__mt={setFW:O=>{FW={...FW,objs:O,next:O.length+1};mtSync()},iof:{get IOF(){return IOF},get:iofGet,list:iofList,plan:iofPlan,rec:iofRec,own:iofOwn},get MD(){return MD},get tool(){return {t:mtTool,how:mtHow(),meas:mtMeas,hid:[...mtColHid]}},get FW(){return FW},get sel(){return mtSel},set sel(v){mtSel=v;mtRefresh()},get draft(){return mtDraft},get scans(){return mtScans},get pairs(){return mtPairs},get msg(){return mtMsg},choose:mtChoose,bytes:()=>mapBytes(),out:()=>mapOut().data,scr:(x,y)=>mapToScreen(x,y),view:v=>setView(v,true),flat:flatOf,move:mtMove,unc:mtUncAll,info:()=>mtInfo,sheetPdf:mtSheetPdf,frame:f=>{mtFrame=f;mtRefresh()},frameBox:()=>mtFrameBox(),marks:mtFindMarks,flush:mtFlush,dirty:()=>mtDirty(),del:r=>{mtSel=r;mtDelSel()},art:o=>MD.art(o),flip:()=>flipSum,setMode,sum:()=>mtSum(),geoj:()=>mtGeoJson(),dem:()=>DEM,name:()=>fileName};
+window.__mt={kind:runKind,setFW:O=>{FW={...FW,objs:O,next:O.length+1};mtSync()},iof:{get IOF(){return IOF},get:iofGet,list:iofList,plan:iofPlan,rec:iofRec,own:iofOwn},get MD(){return MD},get tool(){return {t:mtTool,how:mtHow(),meas:mtMeas,hid:[...mtColHid]}},get FW(){return FW},get sel(){return mtSel},set sel(v){mtSel=v;mtRefresh()},get draft(){return mtDraft},get scans(){return mtScans},get pairs(){return mtPairs},get msg(){return mtMsg},choose:mtChoose,bytes:()=>mapBytes(),out:()=>mapOut().data,scr:(x,y)=>mapToScreen(x,y),view:v=>setView(v,true),flat:flatOf,move:mtMove,unc:mtUncAll,info:()=>mtInfo,sheetPdf:mtSheetPdf,frame:f=>{mtFrame=f;mtRefresh()},frameBox:()=>mtFrameBox(),marks:mtFindMarks,flush:mtFlush,dirty:()=>mtDirty(),del:r=>{mtSel=r;mtDelSel()},art:o=>MD.art(o),flip:()=>flipSum,setMode,sum:()=>mtSum(),geoj:()=>mtGeoJson(),dem:()=>DEM,name:()=>fileName};
 })();
 </script>
 </body>

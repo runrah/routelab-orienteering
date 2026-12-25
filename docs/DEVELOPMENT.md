@@ -173,6 +173,10 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 - `badRoutes` searches automatic routes again that cross something when a file is opened. Drawn routes are only marked "Not passable".
 - Boundary lines (708) block only with the setting for it.
 
+## Maps the route finder is not made for
+
+Speeds and rules are those of running in the forest. `runKind()` gives '' for a forest map, else `issprom`, `ismtbom` or `isskiom`, from the name of the symbol set, the symbols, and last the scale. Then `rkCard` puts a warning on top of the lists with routes or times, `rkTag` marks each time, and `rkPill` labels the map in Routes. When routes for one of these maps are really made, take that set out of `RK` and let `runKind()` return '' for it, and change the texts on the front page, in New map and in the README.
+
 ## Tests
 
 The tests need a map of your own, which must stay outside the repository:
@@ -189,6 +193,7 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `t18.js pc|phone [set]` makes new maps, draws every symbol, saves and opens `.omap` and `.ocd`, and lays a picture on an empty map. It needs no map of your own.
 - `t3.js` takes a `_RouteLab.zip` from AutOmap. `t4.js` makes a field sheet and reads it back from a simulated scan and photo, and needs `pdftoppm` and Python with Pillow and numpy.
 - `t15.js map.wcd pc|phone 1..6` routes after a map change. `t16.js map.wcd isom|issprom|ismtbom|isskiom|map|routes` impassable symbols and barriers.
+- `t21.js pc|phone` the warning on sprint, mountain bike and ski maps. It needs no map of your own.
 - `mapper.sh` takes a screenshot of a file opened in OpenOrienteering Mapper.
 - In the browser, `window.__wcdTest`, `window.__dem` and `window.__mt` give tests access to the app.
 

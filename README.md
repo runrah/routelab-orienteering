@@ -12,6 +12,8 @@ RouteLab opens Condes `.wcd`, OCAD `.ocd` and OpenOrienteering Mapper `.omap` fi
 
 Everything runs in the browser. Files are opened and kept on the user's own device.
 
+**Routes and times are only made for forest maps so far.** On sprint, mountain bike and ski maps they cannot be trusted yet, and RouteLab says so there.
+
 Times are estimates. Heights are worked out from the contours unless a height model is loaded.
 
 ## Build
