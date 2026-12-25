@@ -177,6 +177,16 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 
 Speeds and rules are those of running in the forest. `runKind()` gives '' for a forest map, else `issprom`, `ismtbom` or `isskiom`, from the name of the symbol set, the symbols, and last the scale. Then `rkCard` puts a warning on top of the lists with routes or times, `rkTag` marks each time, and `rkPill` labels the map in Routes. When routes for one of these maps are really made, take that set out of `RK` and let `runKind()` return '' for it, and change the texts on the front page, in New map and in the README.
 
+## Indoor maps (beta)
+
+- Symbols: `isinom` in `iofdata`, made by `python3 tools/add_indoor_set.py app.src.html`. Run it again after `make_symbol_sets.py`. Numbers have four digits, so code that reads three digits must check that no fourth follows. Sizes and colours not given as text in the IOF's wiki are estimates.
+- All floors lie beside each other on one sheet, turned the same way. `inLinks` pairs stairs up (1206) and down (1207): first lines drawn with 1299 (our own symbol, never printed), then the letter beside them (1221), then their place, because the way from a staircase to itself on the next floor is the same for all stairs of two floors. Stairs that fit nowhere are marked "?" and not used.
+- `inBuild` makes a raster of 0.2 m (coarser above 3 million cells): what blocks, what lies on the floor, and how wide the place is. Width is the largest circle without walls that covers the cell; doors are found apart, as gaps between two wall ends. Without a drawn runnable area (1203), everything inside the outer walls counts, and openings up to 3 m are doors.
+- `inFind` is A* with 8 headings, so that a corner costs time, led by the time left without corners. `inRoutes` gives up to three routes; the ground and stairs of those found get dearer for the next. `inAnalyse` works out the time of any line, also those drawn by hand.
+- A piece of a route between two linked stairs is a jump (`inJump`): drawn dashed, not counted in the length, and it costs seconds per floor.
+- Every number is an estimate: `IN_W`, `IN_T`, `IN_CROSS`, and `inC`, `inUp`, `inDown` in Settings (0.9 s for a 90° corner, 7 s up, 5 s down for M21, middle of the field). The corner was measured outdoors on sprint maps, with a large uncertainty. The warnings (`RK.isinom`) stay until times are checked indoors.
+- Not done: lifts are never used, compulsory crossings (1772 to 1774) are ignored, passages in two levels (512.3) count as normal floor, letters are read but cannot be drawn, and the course check and counterflow are off.
+
 ## Tests
 
 The tests need a map of your own, which must stay outside the repository:
@@ -193,6 +203,7 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `t18.js pc|phone [set]` makes new maps, draws every symbol, saves and opens `.omap` and `.ocd`, and lays a picture on an empty map. It needs no map of your own.
 - `t3.js` takes a `_RouteLab.zip` from AutOmap. `t4.js` makes a field sheet and reads it back from a simulated scan and photo, and needs `pdftoppm` and Python with Pillow and numpy.
 - `t15.js map.wcd pc|phone 1..6` routes after a map change. `t16.js map.wcd isom|issprom|ismtbom|isskiom|map|routes` impassable symbols and barriers.
+- `t22.js pc|phone` indoor routes on a made-up building with three floors: linking stairs, doors, corners, one-way passages, warnings, PDF (needs `pdftoppm`), saving. It needs no map of your own.
 - `t21.js pc|phone` the warning on sprint, mountain bike and ski maps. It needs no map of your own.
 - `mapper.sh` takes a screenshot of a file opened in OpenOrienteering Mapper.
 - In the browser, `window.__wcdTest`, `window.__dem` and `window.__mt` give tests access to the app.

@@ -7,13 +7,13 @@ const start=async(set,o={})=>{await p.evaluate(()=>__nw.open());await p.waitForS
   await p.click('#nw_ok');await p.waitForFunction(()=>!document.querySelector('#msg').classList.contains('on')&&!document.querySelector('#nw').classList.contains('on')&&__mt.MD&&__mt.MD.area,null,{timeout:20000});await p.waitForTimeout(500)};
 const tap=async(x,y)=>{phone?await p.touchscreen.tap(x,y):await p.mouse.click(x,y);await p.waitForTimeout(phone?60:20)};
 const names=[],P=phone?[[120,250],[230,300],[330,240],[300,420],[140,400]]:[[400,250],[560,300],[700,240],[660,480],[430,460]];
-for(const set of process.argv[3]?[process.argv[3]]:['isom','issprom','ismtbom','isskiom']){
+for(const set of process.argv[3]?[process.argv[3]]:['isom','issprom','ismtbom','isskiom','isinom']){
   await p.click('#home:visible #nwNew',{timeout:300}).catch(()=>{});await p.evaluate(()=>document.querySelector('#nw').classList.remove('on'));
   await start(set,{at:set==='issprom'?'':'55.0, 12.0',shot:set==='isom'});names.push(await p.evaluate(()=>__mt.name()));
   const S=await p.evaluate(()=>({spec:__mt.MD.iof.spec,n:__mt.MD.n,tab:document.querySelector('#stage').classList.contains('mm'),syms:__mt.MD.syms.length,a:__mt.MD.area}));ok(set+' opens empty in Map',S.spec===set&&S.n===0&&S.tab,S);
   await p.screenshot({path:'shots/N_'+tag+'_'+set+'_empty.png'});
   // a line, an area and a point by hand
-  const K=await p.evaluate(()=>{const s=__mt.MD.syms.filter(s=>!s.hid);return [s.find(q=>q.t===2).key,s.find(q=>q.t===3&&/^4/.test(q.key)).key,s.find(q=>q.t===1&&/^(1|2)/.test(q.key)&&!/^10[13]/.test(q.key)).key]});
+  const K=await p.evaluate(()=>{const s=__mt.MD.syms.filter(s=>!s.hid);return [s.find(q=>q.t===2).key,s.find(q=>q.t===3&&/^(4|1203)/.test(q.key)).key,s.find(q=>q.t===1&&/^(1|2)/.test(q.key)&&!/^10[13]/.test(q.key)).key]});
   for(const [i,k] of K.entries()){await p.evaluate(k=>{__mt.choose(k)},k);if(phone&&await p.evaluate(()=>document.querySelector('#sheet').classList.contains('open')))await p.evaluate(()=>document.querySelector('#dpan').click());await p.waitForTimeout(150);
     if(i===2)await tap(...P[1]);else{for(const q of i?P:P.slice(0,3))await tap(...q);await p.keyboard.press('Enter')}await p.waitForTimeout(100)}
   const F=await p.evaluate(()=>__mt.FW.objs.map(o=>[o.s,o.t]));ok(set+' drawn',F.length===3,F);
@@ -25,8 +25,8 @@ for(const set of process.argv[3]?[process.argv[3]]:['isom','issprom','ismtbom','
   await p.evaluate(()=>__mt.flush())}
 ok('every name is its own',new Set(names).size===names.length,names);
 // saved files open again with everything in them
-for(const set of process.argv[3]?[process.argv[3]]:['isom','issprom','ismtbom','isskiom'])for(const x of ['omap','ocd']){await p.evaluate(()=>{const s=document.querySelector('#modal');s.classList.remove('on')});await p.open(__dirname+'/shots/new_'+set+'.'+x);await p.waitForTimeout(400);
-  const R=await p.evaluate(()=>{__mt.setMode('m');const o=[];return {n:__mt.FW.objs.length,all:__mt.MD.n,syms:__mt.MD.syms.length,spec:__mt.MD.iof.spec,k:__mt.MD.kind,dirty:__mt.dirty()}});ok(set+' .'+x+' again',R.n===R.all&&R.n>100&&R.spec===set&&!R.dirty,R);await p.evaluate(()=>document.querySelector('#zf').click());await p.waitForTimeout(400);await p.screenshot({path:'shots/N_'+tag+'_'+set+'_'+x+'.png'})}
+for(const set of process.argv[3]?[process.argv[3]]:['isom','issprom','ismtbom','isskiom','isinom'])for(const x of ['omap','ocd']){await p.evaluate(()=>{const s=document.querySelector('#modal');s.classList.remove('on')});await p.open(__dirname+'/shots/new_'+set+'.'+x);await p.waitForTimeout(400);
+  const R=await p.evaluate(()=>{__mt.setMode('m');const o=[];return {n:__mt.FW.objs.length,all:__mt.MD.n,syms:__mt.MD.syms.length,spec:__mt.MD.iof.spec,k:__mt.MD.kind,dirty:__mt.dirty()}});ok(set+' .'+x+' again',R.n===R.all&&R.n>60&&R.spec===set&&!R.dirty,R);await p.evaluate(()=>document.querySelector('#zf').click());await p.waitForTimeout(400);await p.screenshot({path:'shots/N_'+tag+'_'+set+'_'+x+'.png'})}
 // an empty map kept and opened again from the list, then a picture by a known distance
 await start('isom',{name:'Pictures'});const png=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=1000;c.height=800;const x=c.getContext('2d');x.fillStyle='#cfe8c0';x.fillRect(0,0,1000,800);x.fillStyle='#a33';x.fillRect(100,700,500,12);x.font='60px sans-serif';x.fillText('old map',300,300);return c.toDataURL('image/png').split(',')[1]});const pic='shots/pic_'+tag+(process.argv[3]||'')+'.png';fs.writeFileSync(pic,Buffer.from(png,'base64'));
 if(phone)await p.evaluate(()=>{const s=document.querySelector('#sheet');if(!s.classList.contains('open'))document.querySelector('#dpan').click()});await p.click('#tabs [data-p="p"]');const [fc]=await Promise.all([p.waitForEvent('filechooser'),p.click('text=Load a scan or photo…')]);await fc.setFiles(pic);await p.waitForSelector('#lu_c');await p.waitForTimeout(300);

@@ -6,13 +6,15 @@ Use it at **https://routelab-orienteering.org**.
 
 RouteLab opens Condes `.wcd`, OCAD `.ocd` and OpenOrienteering Mapper `.omap` files, also a map and its courses in two files, and has three tabs:
 
-- **Map:** start an empty map (forest, sprint, mountain bike or ski), draw and correct the map, print field sheets, trace scans, and make a draft map from laser data (`.laz`).
+- **Map:** start an empty map (forest, sprint, mountain bike, ski or indoor), draw and correct the map, print field sheets, trace scans, and make a draft map from laser data (`.laz`).
 - **Courses:** set courses, control descriptions, relays, printing, and a check for counterflow, crowded controls and shared legs.
 - **Routes:** draw or find route choices leg by leg, with length, climb, estimated time and height profile.
 
 Everything runs in the browser. Files are opened and kept on the user's own device.
 
 **Routes and times are only made for forest maps so far.** On sprint, mountain bike and ski maps they cannot be trusted yet, and RouteLab says so there.
+
+**Indoor orienteering is a beta.** On maps drawn with the IOF's indoor symbols (ISInOM 2027) RouteLab finds routes that take stairs between floors and lose time at corners, in narrow places and on stairs. How much time is a guess, so these routes cannot be trusted either.
 
 Times are estimates. Heights are worked out from the contours unless a height model is loaded.
 
