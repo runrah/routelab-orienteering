@@ -2690,7 +2690,7 @@ function runKind(){
 const rkTag=()=>runKind()?' <span style="color:#b3261e;font-weight:700">not reliable</span>':'';
 const rkHtml=()=>{const q=RK[runKind()];return q===RK.isinom?'<div class="rkw" role="note"><b>⚠ Indoor (beta): do not trust the routes and times</b>Nothing here is measured. How much corners, narrow places and stairs slow a runner are guesses, so a route shown as fastest may not be the fastest. Check that every door and staircase can really be used.</div>':q?'<div class="rkw" role="note"><b>⚠ Do not trust the routes and times here</b>This is '+q[1]+'. RouteLab only knows running in the forest so far, not '+q[2]+', so both the routes and the times can be wrong. '+q[0]+' routes are not made yet.</div>':''};
 const rkCard=l=>{const h=rkHtml();if(h)l.insertAdjacentHTML('beforeend',h)};
-function rkPill(){const q=RK[runKind()],e=$('rkp');e.textContent=q?'⚠ '+q[0]+(q===RK.isinom?' (beta): routes are not proven':' routes cannot be trusted yet'):'';e.classList.toggle('on',!!q&&mode==='r'&&courses.length+routes.length>0)}
+function rkPill(){const q=RK[runKind()],e=$('rkp');e.textContent=q?'⚠ '+q[0]+(q===RK.isinom?' (beta): routes and times may be wrong':' routes cannot be trusted yet'):'';e.classList.toggle('on',!!q&&mode==='r'&&courses.length+routes.length>0)}
 function clsLabel(){return (inOn()?'':'Speeds and rules are for running in the forest. ')+(mapHard!==1?'Forest hardness '+mapHard.toFixed(2)+' for this map. ':'')+(courses.some(clsRun)?'Times follow the class of each course (see Classes). Without one: ':'')+(settings.runCls&&settings.level!=='custom'?'Times are for '+clsName(settings.runCls)+', '+(settings.level==='top'?'top level':'middle of the field')+' (from GPS tracks of four'+(inOn()?' forest':'')+' races in 2026; change in Settings).':'Times use your own pace ('+fmtT(settings.pace)+' /km on road).')}
 function fitRoute(r){
   if(r.pts.length<2)return;
@@ -2701,7 +2701,7 @@ function pointAt(P,f){ // point at fraction f of the length of polyline P
   let half=0;for(let j=1;j<P.length;j++){const d=Math.hypot(P[j][0]-P[j-1][0],P[j][1]-P[j-1][1]);if(half+d>=tot*f){const t=d?(tot*f-half)/d:0;return [P[j-1][0]+(P[j][0]-P[j-1][0])*t,P[j-1][1]+(P[j][1]-P[j-1][1])*t]}half+=d}
   return P[P.length-1];
 }
-// labels: name, length, extra climb. Placed along the route where they do not cover each other.
+// labels: name, length, extra climb (indoors: time, and the floor changes on a line below). Placed along the route where they do not cover each other.
 function drawLabels(g,px,labels){
   const fs=13*px,placed=[];
   // keep clear of warning markers, and inside the part of the screen not covered by buttons
@@ -2712,7 +2712,7 @@ function drawLabels(g,px,labels){
   for(const r of labels){
     const E=extraOf(r);
     const txt=r.name+' · '+fmtD(r.st.dist)+(r.st.ind?' · '+fmtT(r.st.time):E?' · +'+hm(E.v):'')+(r.st.invalid?' ⚠':'');
-    const w=txt.length*fs*0.56+8*px,h=fs*1.35;
+    const sub=r.st.ind?(r.st.stairs.length?plural(r.st.stairs.length,'floor change'):'no floor change'):'',lh=sub?fs*1.2:0,w=Math.max(txt.length,sub.length)*fs*0.56+8*px,h=fs*1.35+lh;
     const P=r.pts.map(p=>[p[0],flipSum-p[1]]);let best=null;
     for(const f of FR){const [X,Y]=pointAt(P,f),[sx,sy]=toS(X,Y);
       for(const [ox,oy] of [[10*px,-6*px],[-w-10*px,-6*px],[10*px,h+4*px],[-w-10*px,h+4*px]]){
@@ -2723,9 +2723,9 @@ function drawLabels(g,px,labels){
       for(let n=0;n<30;n++){b={x0:sx,x1:sx+w,y0:y-h,y1:y};if(!placed.some(q=>b.x0<q.x1&&b.x1>q.x0&&b.y0<q.y1&&b.y1>q.y0))break;y+=(n%2?-1:1)*(n+1)*(h+2*px)}
       best=b}
     placed.push(best);
-    const [cx,cy]=fromS(best.x0,best.y1-fs*0.3);
+    const [cx,cy]=fromS(best.x0,best.y1-fs*0.3-lh);
     const t=el('text',{x:cx,y:cy,'font-size':fs,'font-weight':'700','font-family':'system-ui,Arial,sans-serif',fill:r.color,stroke:'#fff','stroke-width':fs*0.3,'paint-order':'stroke','stroke-linejoin':'round',...upr(cx,cy)},g);
-    t.textContent=txt;
+    t.textContent=txt;if(sub)el('tspan',{x:cx,dy:lh},t).textContent=sub;
   }
 }
 function drawRoutes(g,px){
