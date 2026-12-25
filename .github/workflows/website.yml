@@ -1,0 +1,36 @@
+# Builds the website from main and puts it on GitHub Pages.
+# Does nothing while the repository is private. Needs Settings > Pages > Source: GitHub Actions.
+name: Website
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  website:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm ci
+      - run: npm run build
+        env:
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+      - run: npm run generator
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,8 @@
+# PyTorch is deliberately NOT listed here: install/keep your own CUDA build.
+numpy
+scipy
+scikit-image
+opencv-python-headless
+Pillow
+laspy[lazrs]
+scikit-learn

@@ -1,0 +1,55 @@
+# built and downloaded
+node_modules/
+dist/
+__pycache__/
+
+# secrets
+.env*
+*.pem
+*.key
+
+# Maps, courses, routes, heights, GPS tracks and pictures never go in this repository.
+*.[wW][cC][dD]
+*.[oO][cC][dD]
+*.[oO][mM][aA][pP]
+*.[xX][mM][aA][pP]
+*.[lL][aA][zZ]
+*.[lL][aA][sS]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[aA][sS][cC]
+*.[gG][pP][xX]
+*.[fF][iI][tT]
+*.[tT][cC][xX]
+*.[kK][mM][lLzZ]
+*.[xX][mM][lL]
+*.[pP][dD][fF]
+*.[zZ][iI][pP]
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[wW][eE][bB][pP]
+*.[tT][xX][tT]
+*.npz
+*.pkl
+# routes files are .json
+*.json
+!package.json
+!package-lock.json
+uploads/
+samples/
+shots/
+# the website's own icons
+!site/icon-180.png
+!site/icon-192.png
+!site/icon-512.png
+# AutOmap: its symbols (no map), its icon, its requirements, and the generator's list of compiled parts
+!automap/automap/data/isom2017-2.ocd
+!automap/automap/data/logo.png
+!automap/requirements.txt
+!tools/native.txt
+# AutOmap's trained models stay out until it is decided whether they may be public
+automap/automap/data/models/
+*.joblib
+*.onnx
+*.pt

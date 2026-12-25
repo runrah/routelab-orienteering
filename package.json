@@ -1,0 +1,21 @@
+{
+  "name": "routelab",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "Orienteering course setting and route choice analysis in the browser",
+  "scripts": {
+    "build": "node build.mjs",
+    "generator": "sh tools/build_generator.sh"
+  },
+  "dependencies": {
+    "buffer": "^6.0.3",
+    "ocad2geojson": "^2.1.23"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "laz-perf": "0.0.7",
+    "onnxruntime-web": "1.31.1",
+    "playwright-core": "^1.63.0"
+  }
+}

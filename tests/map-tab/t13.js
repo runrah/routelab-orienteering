@@ -1,0 +1,12 @@
+// t13.js map pc|phone tag: choosing a symbol set, searching in all sets, drawing with a symbol the map lacks
+const T=require('./t.js');(async()=>{const phone=process.argv[3]==='phone';const p=await T.start({phone});await p.open(process.argv[2]);const ok=(n,c,x)=>console.log(c?'ok  ':'FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,250));const tag=process.argv[4];
+await p.evaluate(()=>__mt.setMode('m'));await p.waitForTimeout(300);if(phone){await p.evaluate(()=>document.querySelector('#mSym').click());await p.waitForTimeout(300)}
+await p.screenshot({path:'shots/U_'+tag+'_own.png'});
+for(const s of ['isom','issprom','ismtbom','isskiom']){const t0=Date.now();await p.selectOption('#mtSetS',s);await p.waitForTimeout(200);const n=await p.evaluate(()=>[document.querySelectorAll('#mtSymB .msy').length,[...document.querySelectorAll('#mtSymB .gh')].map(e=>e.textContent)]);ok('set '+s,n[0]>=114,[n,Date.now()-t0]);await p.screenshot({path:'shots/U_'+tag+'_'+s+'.png'})}
+await p.selectOption('#mtSetS','');await p.fill('#mFind','stairs');await p.waitForTimeout(100);await p.screenshot({path:'shots/U_'+tag+'_find.png'});ok('search over the sets',await p.evaluate(()=>[...document.querySelectorAll('#mtSymB .gh')].map(e=>e.textContent)).then(a=>a.length>0),await p.evaluate(()=>[...document.querySelectorAll('#mtSymB .gh')].map(e=>e.textContent)));
+await p.fill('#mFind','');await p.selectOption('#mtSetS','ismtbom');await p.click('.msy[data-k="ismtbom:819"]');await p.waitForTimeout(200);
+await p.evaluate(()=>{const b=__mt.flat(__mt.MD.obj(Math.floor(__mt.MD.n/2))).bb;__mt.view({x:(b[0]+b[2])/2-1500,y:__mt.flip()-(b[1]+b[3])/2-1500,w:3000})});await p.waitForTimeout(200);
+const c=phone?[[80,200],[200,260],[320,220]]:[[300,300],[450,360],[620,300]];for(const [x,y] of c)phone?await p.touchscreen.tap(x,y):await p.mouse.click(x,y);await p.evaluate(()=>[...document.querySelectorAll('#mbtn .chip')].find(b=>b.textContent==='Finish').click());
+const F=await p.evaluate(()=>({o:__mt.FW.objs.map(o=>[o.s,o.p&&o.p[0].n.length]),g:(()=>{const G=__mt.geoj();return G.features.slice(-1).map(f=>[f.properties.sym,f.geometry.type])})()}));ok('drawn with a mountain bike track',F.o.length===1&&F.o[0][0]==='ismtbom:819',F);
+await p.keyboard.press('Escape');await p.waitForTimeout(200);await p.screenshot({path:'shots/U_'+tag+'_drawn.png'});
+await p.evaluate(()=>__mt.flush());await p.evaluate(()=>{__mt.sel=[]});ok('errors',!p.errs.length,p.errs.slice(0,4));await p.done()})()

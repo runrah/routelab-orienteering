@@ -1,0 +1,66 @@
+# RouteLab
+
+Orienteering course setting and route choice analysis in the browser, on a phone or a computer.
+
+Use it at **https://routelab-orienteering.org**.
+
+RouteLab opens Condes `.wcd`, OCAD `.ocd` and OpenOrienteering Mapper `.omap` files, also a map and its courses in two files, and has three tabs:
+
+- **Map:** start an empty map (forest, sprint, mountain bike or ski), draw and correct the map, print field sheets, trace scans, and make a draft map from laser data (`.laz`).
+- **Courses:** set courses, control descriptions, relays, printing, and a check for counterflow, crowded controls and shared legs.
+- **Routes:** draw or find route choices leg by leg, with length, climb, estimated time and height profile.
+
+Everything runs in the browser. Files are opened and kept on the user's own device.
+
+Times are estimates. Heights are worked out from the contours unless a height model is loaded.
+
+## Build
+
+Needs Node.js.
+
+```
+npm install
+npm run build
+```
+
+This writes `dist/index.html`, the whole app in one file, which opens in a browser. It also writes `dist/site/`, the website. See [docs/WEBSITE.md](docs/WEBSITE.md).
+
+```
+npm run generator
+```
+
+adds `dist/site/gen/`, the part that makes maps from laser data. It needs Python 3 and downloads Pyodide (about 300 MB unpacked) the first time. Without it RouteLab works, but cannot make maps.
+
+## What is where
+
+| Path | What |
+|---|---|
+| `app.src.html` | The whole app: HTML, CSS and JavaScript |
+| `entry.js`, `emptyfs.js` | What is bundled into the app: the OCAD reader and Buffer |
+| `build.mjs` | Puts the bundle into the app |
+| `icon.svg` | The logo |
+| `site/` | Files only the website needs: icons and the web app manifest |
+| `.github/workflows/website.yml` | Puts the website online |
+| `automap/` | AutOmap: makes a draft map from laser data, also as a program of its own on a computer |
+| `generator/` | Runs AutOmap in the browser |
+| `tools/pack_generator.py`, `tools/build_generator.sh` | Put AutOmap, Python and the libraries together for the website |
+| `docs/WEBSITE.md` | How the website goes online, also for your own copy |
+| `docs/DEVELOPMENT.md` | How the app works inside, and the file formats |
+| `tests/map-tab/` | Browser tests of the Map tab |
+| `tools/make_symbol_sets.py` | Makes the IOF map symbol sets inside the app |
+| `tools/laz2dtm.py` | Makes a height model from Danish LiDAR tiles |
+| `tools/gps-fit/` | The scripts that the running speeds were fitted with |
+
+## What must stay out
+
+No maps, courses, routes, height data, GPS tracks or pictures of maps, and no course details in text, tests or code. `.gitignore` stops the usual file types, but it does not read what is inside a file.
+
+## Licence
+
+GNU Affero General Public License, version 3 or later: see [LICENSE](LICENSE). You may use, change and share RouteLab for free. If you share a changed version, or let people use it on a website, you must offer its source code under the same licence.
+
+This licence follows from `ocad2geojson`, which reads the OCAD maps and is under the AGPL itself.
+
+The website lists all packages in RouteLab and their licences in `licences.txt`, and those of the map generator in `gen/licences.txt` (see also [third-party/generator.md](third-party/generator.md)). Control descriptions follow the [International Specification for Control Descriptions 2024](https://orienteering.sport/iof/rules/control-descriptions/), © International Orienteering Federation, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The names are partly shortened. The drawings of the symbols come from [Purple Pen](https://purplepen.golde.org/), © Peter Golde, under the BSD licence in [third-party/purple-pen.md](third-party/purple-pen.md), through the npm package `svg-control-descriptions`.
+
+The IOF map symbol sets (ISOM 2017-2, ISSprOM 2019-2, ISMTBOM 2022, ISSkiOM 2019) are made from the symbol sets of [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/), under the GNU General Public License, version 3 or later, with changes: see [third-party/mapper-symbols.md](third-party/mapper-symbols.md).
