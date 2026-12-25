@@ -254,3 +254,13 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `drawMarks` and `omapMarks`: forbidden area (709) with lines at 45 degrees in both directions, 0.2 wide, 1.2 centre to centre, edge 0.25; boundary (708) 0.7; crossing point (710) 0.6 inside; forbidden route (711) crosses of 3.0; first aid (712) 4.0 with arms of 1.33; refreshments (713) 3.5 high, 2.1 at the bottom.
 - The widths in a `.wcd` are kept for saving but not drawn. Printing "under the black" puts 709, 711 and the numbers over the black (ISOM's upper purple), the rest under it.
 - Saving an `.omap` again gives the symbols of an earlier save the present drawing (`redo`). `.ocd` uses the map's own symbols, and the lines end at their size.
+
+## Ski routes (beta)
+
+- On a ski map (`runKind()` = `isskiom`, asked for with `skOn()`) the same search and analysis run with other tables: block "SKI ROUTES", names `sk*`. The green tracks 801 to 805 and 813 are line categories 4 to 9; everything else is snow (`sko`), except prepared areas (808) and what may not be entered.
+- `mulOf(c)` gives the speed share of a class for any kind of map, `clsAll(c)` its name and colour. The ski values are not in `settings.mult`, so they are never saved on a device and can be changed freely.
+- `skRun()` has only M21 and W21. Women's classes get W21, all others M21.
+- `pnCross()` joins tracks that cross in the middle of a line, except within 15 m of a bridge or tunnel (512).
+- The speeds are guesses. Climb and descent come from one published study of cross-country skiing. Keep the warning (`rkHtml`) until they are measured.
+- Not taken into account: compulsory tracks (the .2 symbols) and one-way arrows (841).
+- Test: `tests/map-tab/t25.js`.

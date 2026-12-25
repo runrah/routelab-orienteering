@@ -12,7 +12,7 @@ RouteLab opens Condes `.wcd`, OCAD `.ocd` and OpenOrienteering Mapper `.omap` fi
 
 Everything runs in the browser. Files are opened and kept on the user's own device.
 
-**Routes and times are made for forest maps, and as a beta for sprint maps.** The sprint speeds come from the leg times of one race, so check the routes before you trust them. Mountain bike (MTBO) routes are in beta too, for elite classes only, with estimated speeds. On mountain bike and ski maps the routes cannot be trusted yet, and RouteLab says so there.
+**Routes and times are made for forest maps, and as a beta for sprint maps.** The sprint speeds come from the leg times of one race, so check the routes before you trust them. Mountain bike (MTBO) and ski routes are in beta too, for elite classes only, with estimated speeds. On mountain bike and ski maps the routes cannot be trusted yet, and RouteLab says so there.
 
 **Indoor orienteering is a beta.** On maps drawn with the IOF's indoor symbols (ISInOM 2027) RouteLab finds routes that take stairs between floors and lose time at corners, in narrow places and on stairs. How much time is a guess, so these routes cannot be trusted either.
 
