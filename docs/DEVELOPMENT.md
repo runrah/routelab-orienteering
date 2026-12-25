@@ -74,6 +74,7 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 
 - `analyse()` samples a route every 5 m: terrain from the ISOM symbols, contours crossed, sidehill, streams and barriers.
 - Time = length / (pace x terrain factor) + climb + a cost per contour off paths + sidehill. Factors are in `settings`. Pace, climb cost and terrain sensitivity depend on the class: always read them through `rp()`, not `settings`.
+- A stream or ditch crossed off paths adds a fixed time: 3 s (304), 1 s (305) or 0.5 s (306) for M21, middle of the field. `streamSec()` scales it by pace x terrain sensitivity, at most double. These seconds are estimates, not fitted on GPS. Test: `t19.js`.
 - Climb per leg is shown only as extra climb against the other routes of the leg. All routes of a leg share one net height change (`legNet()`).
 - Up and down come from slope lines and closed rings (`contOrient`). The downhill direction of a slope line is `(-sin a, cos a)`. Always check changes here against real heights, not only for self-consistency.
 - Gaps in contours up to 30 m are closed for the calculation (`bridgeContours`). Going out and back over one contour within 5 m does not count (`tickHeights`). A form line is half a contour.
@@ -163,6 +164,7 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 
 ## Impassable things
 
+- A symbol whose number is unknown counts as impassable when its name in the map's own symbol list says so (`namedBar`): the same number can be a barrier on one map and only drawing on another. Not for ISOM 2000 maps.
 - Lines are in `A.bar` (category 20), the outlines of areas in `A.edge`. Both are tested exactly, in the analysis (`analyse`) and in the search (`segCost`), so a thin cliff cannot be missed between two samples.
 - `lineCat` and `areaClass` say what a symbol number means. An unknown part of an impassable symbol (`307.0`, `301.4`) counts as the symbol itself, so a map with its own numbering is not read as open ground.
 - A path opens a barrier only where the path itself goes over it (`passes`, within `PASS_R`). A path beside a fence opens nothing. Forbidden areas and buildings stay closed on paths too. Crossing points from the course open 12 m, never buildings.

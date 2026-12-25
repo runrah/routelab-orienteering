@@ -669,12 +669,12 @@ function readOmap(text,lib){
         for(const e of kids(S.b,'pattern'))for(const [q,id] of patOf(e,rot))(L.get(q)||L.set(q,[]).get(q)).push('<path fill-rule="evenodd" d="'+d+'" fill="url(#'+id+')"/>')}
     }}
   const feats=[],els=[],B=[Infinity,Infinity,-Infinity,-Infinity],own=omapOwn(doc);let n=0;
-  const featOf=(o,S,F)=>{const E=elem(S).filter(s=>!s.hid),ot=+o.getAttribute('type'),code=S.code;
+  const featOf=(o,S,F)=>{const E=elem(S).filter(s=>!s.hid),ot=+o.getAttribute('type'),code=S.code,num=/^(\d{3})(?:\.(\d+))?/.exec(code.trim()),own=t=>symOld||!num?0:namedBar(num[1]*1000+(+num[2]||0),S.e?S.e.getAttribute('name'):S.name,t);
     if(ot===0){const s=omapSym(code,'P'),P=coords(o);if((s===101001||s===103001)&&P.length)F.push({properties:{sym:s,ang:N(o,'rotation')*1800/Math.PI},geometry:{type:'Point',coordinates:[P[0][0],-P[0][1]]}})}
     else if(ot===1){const Q=parts(coords(o)).map(q=>flat(q.p).map(p=>[p[0],-p[1]])).filter(q=>q.length>1);if(!Q.length)return;
       const ar=E.some(s=>s.t===4),li=E.some(s=>s.t===2);
-      if(ar){const s=omapSym(code,'A');if(s)F.push({properties:{sym:s},geometry:{type:'Polygon',coordinates:Q.map(r=>r.concat([r[0]]))}})}
-      if(li){const s=omapSym(code,'L');if(s)for(const q of Q)F.push({properties:{sym:s},geometry:{type:'LineString',coordinates:q}})}}};
+      if(ar){const s=own('A')||omapSym(code,'A');if(s)F.push({properties:{sym:s},geometry:{type:'Polygon',coordinates:Q.map(r=>r.concat([r[0]]))}})}
+      if(li){const s=own('L')||omapSym(code,'L');if(s)for(const q of Q)F.push({properties:{sym:s},geometry:{type:'LineString',coordinates:q}})}}};
   for(const list of all('objects'))for(const o of kids(list,'object')){
     const i=els.push(o)-1,S=syms[+o.getAttribute('symbol')];if(!S||S.hid||own.skip.has(o))continue;const E=elem(S).filter(s=>!s.hid),L=new Map(),f0=feats.length;n++;
     for(const p of coords(o)){if(p[0]<B[0])B[0]=p[0];if(p[1]<B[1])B[1]=p[1];if(p[0]>B[2])B[2]=p[0];if(p[1]>B[3])B[3]=p[1]}
@@ -1344,14 +1344,22 @@ const LINE_CAT={101000:1,101003:1,102000:2,102002:2,103000:3,103002:3,103003:3,
   201001:20,201002:20,301002:20,301005:20,515000:20,518000:20,529000:20,708000:20,304000:30,305000:31,306000:32};
 const BAR_WHY={201001:'Impassable cliff',201002:'Impassable cliff',301002:'Uncrossable water',301005:'Uncrossable water',515000:'Impassable wall',518000:'Impassable fence',529000:'Impassable line feature',708000:'Out-of-bounds boundary'};
 const PATH_CLS={10:'track',13:'vtrack',11:'path',14:'small',12:'faint',15:'ride',16:'rideG',17:'rideS',18:'rideD'};
-const STREAM_PEN={30:6,31:3,32:1};
+// Seconds to cross a stream or ditch off paths for M21, middle of the field. Estimates, not measured on GPS. Other classes: x pace x terrain
+// sensitivity, at most double. Read them through streamSec().
+const STREAM_PEN={30:3,31:1,32:0.5};
+const streamSec=cat=>(STREAM_PEN[cat]||0)*Math.min(2,rp().pace/RUN_CLS.H21[1]*(rp().terrG||1));
 
 // Maps number the parts of a symbol in their own way (301.4, 515.1 ...): an unknown part of an impassable symbol counts as the symbol itself.
 // Left out: the tags of a cliff (201.3), the bounding lines of forbidden areas and buildings (the area is there too)
-const BAR_L={201:201001,301:301005,515:515000,518:518000,529:529000},BAR_A={201:201000,301:301000,307:307000,411:411000,421:411000,520:520000,521:521000};
+const BAR_L={201:201001,301:301005,515:515000,518:518000,529:529000},BAR_A={201:201000,301:301000,307:307000,411:411000,421:411000,520:520000,521:521000,709:709000};
+// Some maps give an impassable stream, railway or the like a number of its own: then the name in the map's own symbol list decides.
+// 0 = the name says nothing. Tags and masks are only drawing. Cliffs, buildings and forbidden areas go by number above.
+const IMPASS=/im+pas+[ai]b|uncros+ab|unpassier|(?:o|u)pas+[ea]rb|not (?:be|to be) (?:crossed|entered)|forbud|förbju|forbidden/i;
+function namedBar(sym,name,t){const b=Math.floor(sym/1000);if(!IMPASS.test(name||'')||/\btags?\b|tagg|\bmask\b/i.test(name)||b===201||b>=520&&b<529||b>=600)return 0;
+  if(t==='A')return areaClass(sym)?0:b<400?301001:520000;const c=lineCat(sym);return c&&c<30?0:b>300&&b<400?301005:529000}
 const lineCat=sym=>LINE_CAT[sym]||(BAR_L[Math.floor(sym/1000)]&&sym!==201003?20:0),areaClass=sym=>AREA_CLS[sym]||(BAR_A[Math.floor(sym/1000)]?'blocked':undefined);
 const barWhy=sym=>BAR_WHY[sym]||BAR_WHY[BAR_L[Math.floor(sym/1000)]]||'Barrier',areaWhy=sym=>AREA_WHY[sym]||AREA_WHY[BAR_A[Math.floor(sym/1000)]]||'Impassable';
-const isHard=sym=>!!HARD[sym]||/^52[01]$/.test(Math.floor(sym/1000)),isHouse=sym=>Math.floor(sym/1000)===521;
+const isHard=sym=>!!HARD[sym]||/^(52[01]|709)$/.test(Math.floor(sym/1000)),isHouse=sym=>Math.floor(sym/1000)===521;
 
 class SegGrid{
   constructor(c){this.c=c;this.m=new Map();this.s=[]}
@@ -1374,6 +1382,7 @@ function buildAN(){
   if(AN)return AN;
   if(anGeo.f!==ocadFile)anGeo={f:ocadFile,g:mtGeoJson()||(ocadFile.geo?ocadFile.geo():ocadToGeoJson(ocadFile,{applyCrs:false}))}; // the features of the map are kept: a new forbidden area only needs the rest. Set anGeo={} when the map itself changes
   const gj=anGeo.g,old=symOld&&!ocadFile.geo;
+  const named=new Map();if(!ocadFile.geo&&!old)for(const s of ocadFile.symbols)if(s&&(s.type===2||s.type===3)){const v=namedBar(s.symNum,s.description,s.type===2?'L':'A');if(v)named.set(s.type+':'+s.symNum,v)}
   const CELL=400;
   const A={k:mapScale/100000,CELL,paths:new SegGrid(CELL),cont:new SegGrid(CELL),bar:new SegGrid(CELL),edge:new SegGrid(CELL),blines:[],polys:[],pg:new Map(),big:[],plines:[],pidx:[],clines:[],contLine:[],cticks:[]};
   // forbidden areas and boundaries drawn in Condes, and the crossing points that lead through barriers
@@ -1382,7 +1391,7 @@ function buildAN(){
   const feats=gj.features.concat(areas.map(o=>({properties:{sym:709000},geometry:{type:'Polygon',coordinates:[o.pts.concat([o.pts[0]])]}})),
     bounds.map(o=>({properties:{sym:708000},geometry:{type:'LineString',coordinates:o.pts}})));
   for(const f of feats){
-    const g=f.geometry;if(!g)continue;const sym=old?symFix(f.properties.sym,g.type==='Point'?'P':g.type==='LineString'?'L':'A'):f.properties.sym;
+    const g=f.geometry;if(!g)continue;const sym=named.get((g.type==='LineString'?'2:':'3:')+f.properties.sym)||(old?symFix(f.properties.sym,g.type==='Point'?'P':g.type==='LineString'?'L':'A'):f.properties.sym);
     if(g.type==='Point'){if(sym===101001||sym===103001)A.cticks.push([g.coordinates[0],g.coordinates[1],(f.properties.ang||0)/10]);continue}
     if(g.type==='LineString'){
       const cat=lineCat(sym);if(!cat)continue;
@@ -1695,7 +1704,7 @@ function analyse(R){
         if(cat===20?barOpen(sym,ix,iy):pathAt(ix,iy))return;      // bridge, gate or crossing point
         const key='b'+id+':'+Math.round((cum+t*plen)/2);if(seen.has(key))return;seen.add(key);
         if(cat===20)bars.push({pos:cum+t*plen,x:ix,y:iy,why:barWhy(sym)});
-        else{streamPen+=STREAM_PEN[cat]||0;streams++;spos.push([cum+t*plen,STREAM_PEN[cat]||0])}
+        else{const s=streamSec(cat);streamPen+=s;streams++;spos.push([cum+t*plen,s])}
       });
       A.edge.each(minx,miny,maxx,maxy,(id,cx,cy,dx,dy,hard,sym)=>{
         const t=segInt(ax,ay,bx,by,cx,cy,dx,dy);if(t===null)return;const x=ax+(bx-ax)*t,y=ay+(by-ay)*t;
@@ -2115,7 +2124,7 @@ function autoCtx(a,b,free){
   const areaM=(x1-x0)*(y1-y0)*k*k,gm=Math.max(5,Math.sqrt(areaM/150000)),gs=gm/k,cs=Math.max(2.5,gm/2)/k;
   const R=costRaster(x0,y0,x1,y1,cs);
   R.k=k;R.L=L;R.gs=gs;R.cont=segIndex(A.cont,x0,y0,x1,y1,25/k,A.contLine);contOrient();slopeField();R.bar=segIndex(A.bar,x0,y0,x1,y1,25/k);R.edge=segIndex(A.edge,x0,y0,x1,y1,25/k);
-  R.cC=settings.interval*rp().climbS;R.fC=settings.formLines?R.cC/2:0;R.dF=settings.descF??-0.3;R.pC=settings.pathClimb??0.82;R.v0=1000/rp().pace;R.cx=cplxM()*rp().pace/1000;
+  R.cC=settings.interval*rp().climbS;R.fC=settings.formLines?R.cC/2:0;R.dF=settings.descF??-0.3;R.pC=settings.pathClimb??0.82;R.v0=1000/rp().pace;R.pen={30:streamSec(30),31:streamSec(31),32:streamSec(32)};R.cx=cplxM()*rp().pace/1000;
   // a control may sit on a cliff, wall or building edge: the last metres to it are never blocked
   // (the raster is coarse, so it is opened for CTL_FREE; segCost looks at the exact lines and outlines beyond free)
   R.ends=[a,b];R.endR=CTL_FREE/k;R.free=free;R.freeR=free/k;const fr=1/(1000/rp().pace*SM('forest'));
@@ -2143,7 +2152,7 @@ function segCost(R,ax,ay,bx,by){
   let bl=false;
   segEach(R.bar,ax,ay,bx,by,(n,u)=>{if(bl)return;const ix=ax+(bx-ax)*u,iy=ay+(by-ay)*u,c=R.bar.cat[n];
     if(c===20){if(!barOpen(AN.bar.s[R.bar.ids[n]*6+5],ix,iy)&&!R.ends.some(e=>Math.hypot(e.x-ix,e.y-iy)<=R.freeR))bl=true}
-    else{const i=cellAt(R,ix,iy);if(!(i>=0&&R.onPath[i]>0))t+=STREAM_PEN[c]||0}});
+    else{const i=cellAt(R,ix,iy);if(!(i>=0&&R.onPath[i]>0))t+=R.pen[c]||0}});
   if(!bl)segEach(R.edge,ax,ay,bx,by,(n,u)=>{if(bl)return;const ix=ax+(bx-ax)*u,iy=ay+(by-ay)*u;if(!edgeOpen(AN.edge.s[R.edge.ids[n]*6+5],R.edge.cat[n],ix,iy)&&!R.ends.some(e=>Math.hypot(e.x-ix,e.y-iy)<=R.freeR))bl=true});
   return bl?Infinity:Math.max(t,t0*0.3);
 }
@@ -2522,7 +2531,7 @@ function routeCard(r,group,fastest,shortD,minV){
     if(!(legView&&r===fastestOf(group)))h+='<div data-a="prof"></div>';if(st.demPart)h+='<div class="note" style="padding:0">The height model does not cover all of this route, so climb comes from the contours.</div>';
     h+='<div class="cls">'+Object.keys(DEF_CLS).filter(c=>st.by[c]).sort((a,b)=>st.by[b]-st.by[a]).map(c=>'<span><i style="background:'+DEF_CLS[c].c+'"></i>'+DEF_CLS[c].l+' '+Math.round(st.by[c]/st.dist*100)+'%</span>').join('')+'</div>';
     for(const b of st.bars)h+='<div class="warn">⚠ '+esc(b.why)+' at '+fmtD(b.pos)+'</div>';
-    if(st.streams)h+='<div class="note" style="padding:0">'+st.streams+' stream crossing'+(st.streams>1?'s':'')+' (+'+Math.round(st.streamPen)+' s)</div>';
+    if(st.streams)h+='<div class="note" style="padding:0">'+st.streams+' stream crossing'+(st.streams>1?'s':'')+' ('+(st.streamPen<1?'under 1':'+'+Math.round(st.streamPen))+' s)</div>';
   }
   const used=r.ok&&chosenFor(r.key)===r;
   h+='<div class="rb"><button class="chip" data-a="edit">'+(i===curRoute?'Drawing…':'Edit')+'</button><button class="chip" data-a="zoom">Show</button><button class="chip" data-a="del">Delete</button>'
@@ -3115,7 +3124,7 @@ $('gRange').addEventListener('change',e=>e.target.blur());
   $('stage').addEventListener('change',e=>{if(mouse&&e.target.matches('select,[type=checkbox],[type=range]'))e.target.blur()})}
 for(const [id,t] of [['lPrev','Previous leg (←)'],['lNext','Next leg (→)'],['lExit','Leave leg view (Esc)'],['gPlay','Play (Space)'],['gBest','Jump to when the fastest route reaches the control (B)'],['crsb','C'],['legc','L'],['rtc','R'],['tglA','A'],['symb','Show or hide symbols (S)'],['aNew','N'],['aUndo','Ctrl+Z'],['aDone','Enter'],['zf','F'],['zi','+'],['zo','−']])$(id).title=t.length>2&&!/^(Enter|Ctrl.*)$/.test(t)?t:'Shortcut: '+t;
 // screen position of a control (used by automated tests)
-window.__wcdTest={lyBox:()=>window.__lyBox,setCls:(k,cls)=>{clsSet(courses[k],{cls});edRefresh()},lay:()=>({L:layouts,jobs:courses.filter(c=>c.seq.length>1).flatMap(lyJobs).map(j=>{const f=lyFrame(j.lay,j);return {co:j.co.name,cls:j.cls,lay:lyName(j.lay),pw:f.pw,ph:f.ph,l:f.l,t:f.t,mw:f.mw,mh:f.mh,x0:f.x-f.l/f.k,y0:f.y-f.t/f.k,out:f.out,k:f.k}})}),pdf:async(o)=>{const r=await prBuild({num:'n',by:'own',what:'maps',cs:courses.filter(c=>c.seq.length>1),...o},()=>{});return {d:r.data,note:[...r.note]}},mode:()=>mode,ver:()=>({at:verAt,dirty:verDirty(),list:verList.map(v=>({...v,state:0}))}),cls:()=>courses.map(co=>({n:co.name,cls:clsOf(co),run:clsRun(co),txt:runText(co)})),sts:()=>routes.map(r=>({key:r.key,st:r.st&&r.st.time,all:Object.fromEntries(Object.entries(r.sts||{}).map(([a,b])=>[a,b&&b.time]))})),base:n=>clsBase(n),show:n=>clsName(n),btn:()=>courses.map((c,k)=>clsBtn(k).textContent),total:k=>courseTotal(k).time,ed:()=>({on:edOn,c:edC,sel:edSel,at:edAt,tool:edTool,left:edQueue.size+(edBusy?1:0),map:mapQ.size,refind:refind.length,hist:edHist.length,edited,prev:!!edPrev,cross:edCross}),xml:()=>edXml(),out:()=>mapOut(),zip:zipOne,setDL:d=>{DL=d},old:()=>symOld,full:()=>fileObj(),prof:()=>routes.map(r=>r.st&&heightPts(r.st)),tot:k=>{const T=courseTotal(k);return {all:T.all,legs:T.legs.map(r=>r&&routes.indexOf(r)),net:T.net}},state:()=>stateObj(),ctls:()=>controls,seqs:()=>courses.map(c=>[c.name,c.seq]),ctl:code=>{const c=controls[code];if(!c)return null;const [X,Y]=toS(c.x,flipSum-c.y),k=view.w/W;return {x:(X-view.x)/k,y:(Y-view.y)/k}},auto:(k,i)=>autoLegs([[k,i]],false),enter:(k,i)=>enterLeg(k,i),cond:()=>({areas,bounds,lines,marks}),set:(k,v)=>{settings[k]=v},an:(P)=>{const s=analyse({pts:P,net:0});return {inv:s.invalid,bars:s.bars.map(b=>b.why),d:s.dist}},find:(a,b)=>{buildAN();buildPNet();return autoRoutes(a,b)},sym:(a)=>resolve(a[0],a[1]),grid:()=>AN,zoom:(x,y,w)=>zoomTo(x,y,w),dbg:()=>routes.filter(r=>r.st).map(r=>({n:r.name,bars:r.st.bars.map(b=>[b.why,Math.round(b.pos)]),by:r.st.by})),courses:()=>courses.map(c=>c.name+':'+(c.seq.length-1)),busy:()=>!!autoBusy,routes:()=>routes.map(r=>({auto:!!r.auto,time:r.st&&r.st.time,dist:r.st&&r.st.dist,invalid:r.st&&r.st.invalid,name:r.name,pts:r.pts,nC:r.st&&r.st.nC,nF:r.st&&r.st.nF,V:r.st&&r.st.V,key:r.key})),leg:()=>legView&&{a:courses[legView.k].seq[legView.i],b:courses[legView.k].seq[legView.i+1],n:courses[legView.k].seq.length-1}};
+window.__wcdTest={lyBox:()=>window.__lyBox,setCls:(k,cls)=>{clsSet(courses[k],{cls});edRefresh()},lay:()=>({L:layouts,jobs:courses.filter(c=>c.seq.length>1).flatMap(lyJobs).map(j=>{const f=lyFrame(j.lay,j);return {co:j.co.name,cls:j.cls,lay:lyName(j.lay),pw:f.pw,ph:f.ph,l:f.l,t:f.t,mw:f.mw,mh:f.mh,x0:f.x-f.l/f.k,y0:f.y-f.t/f.k,out:f.out,k:f.k}})}),pdf:async(o)=>{const r=await prBuild({num:'n',by:'own',what:'maps',cs:courses.filter(c=>c.seq.length>1),...o},()=>{});return {d:r.data,note:[...r.note]}},mode:()=>mode,ver:()=>({at:verAt,dirty:verDirty(),list:verList.map(v=>({...v,state:0}))}),cls:()=>courses.map(co=>({n:co.name,cls:clsOf(co),run:clsRun(co),txt:runText(co)})),sts:()=>routes.map(r=>({key:r.key,st:r.st&&r.st.time,all:Object.fromEntries(Object.entries(r.sts||{}).map(([a,b])=>[a,b&&b.time]))})),base:n=>clsBase(n),show:n=>clsName(n),btn:()=>courses.map((c,k)=>clsBtn(k).textContent),total:k=>courseTotal(k).time,ed:()=>({on:edOn,c:edC,sel:edSel,at:edAt,tool:edTool,left:edQueue.size+(edBusy?1:0),map:mapQ.size,refind:refind.length,hist:edHist.length,edited,prev:!!edPrev,cross:edCross}),xml:()=>edXml(),out:()=>mapOut(),zip:zipOne,setDL:d=>{DL=d},old:()=>symOld,full:()=>fileObj(),prof:()=>routes.map(r=>r.st&&heightPts(r.st)),tot:k=>{const T=courseTotal(k);return {all:T.all,legs:T.legs.map(r=>r&&routes.indexOf(r)),net:T.net}},state:()=>stateObj(),ctls:()=>controls,seqs:()=>courses.map(c=>[c.name,c.seq]),ctl:code=>{const c=controls[code];if(!c)return null;const [X,Y]=toS(c.x,flipSum-c.y),k=view.w/W;return {x:(X-view.x)/k,y:(Y-view.y)/k}},auto:(k,i)=>autoLegs([[k,i]],false),enter:(k,i)=>enterLeg(k,i),cond:()=>({areas,bounds,lines,marks}),set:(k,v)=>{settings[k]=v},an:(P,run)=>{const s=withRun(run||null,()=>analyse({pts:P,net:0}));return {inv:s.invalid,streams:s.streams,streamPen:s.streamPen,bars:s.bars.map(b=>b.why),d:s.dist}},find:(a,b)=>{buildAN();buildPNet();return autoRoutes(a,b)},sym:(a)=>resolve(a[0],a[1]),grid:()=>AN,zoom:(x,y,w)=>zoomTo(x,y,w),dbg:()=>routes.filter(r=>r.st).map(r=>({n:r.name,bars:r.st.bars.map(b=>[b.why,Math.round(b.pos)]),by:r.st.by})),courses:()=>courses.map(c=>c.name+':'+(c.seq.length-1)),busy:()=>!!autoBusy,routes:()=>routes.map(r=>({auto:!!r.auto,time:r.st&&r.st.time,dist:r.st&&r.st.dist,invalid:r.st&&r.st.invalid,name:r.name,pts:r.pts,nC:r.st&&r.st.nC,nF:r.st&&r.st.nF,V:r.st&&r.st.V,key:r.key})),leg:()=>legView&&{a:courses[legView.k].seq[legView.i],b:courses[legView.k].seq[legView.i+1],n:courses[legView.k].seq.length-1}};
 
 // ================= COURSE EDITING =================
 // Controls and courses can be changed in the app. The file itself is never changed: the edited set is kept next to it in
