@@ -220,6 +220,7 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `t23.js pc|phone` route choices on a made-up mountain bike map. It needs no map of your own.
 - `t24.js pc|phone` sprint routes on a made-up town. It needs no map of your own.
 - `t21.js pc|phone` the warning on sprint, mountain bike and ski maps. It needs no map of your own.
+- `t28.js [page]` the start screen on short phone screens: everything can be reached with a finger (needs no map).
 - `mapper.sh` takes a screenshot of a file opened in OpenOrienteering Mapper.
 - In the browser, `window.__wcdTest`, `window.__dem` and `window.__mt` give tests access to the app.
 

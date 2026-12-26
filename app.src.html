@@ -11,8 +11,9 @@
 @media (prefers-color-scheme:dark){:root{--bg:#171716;--ink:#ecebe6;--mut:#9a9890;--card:#242422;--line:#3a3935;--ic:#b5c8ee;--pu:#e39be5;--sel:#54305e}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
-#home{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:14px}
-#home h1{margin:0;font-size:26px;letter-spacing:-.01em;display:flex;align-items:center;gap:12px}
+#home{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));text-align:center;gap:14px;overflow-y:auto;touch-action:pan-y}
+#home>*{flex-shrink:0}#home>:last-child{margin-bottom:auto} /* auto margins centre it, and unlike justify-content they leave the top reachable on a short screen */
+#home h1{margin:auto 0 0;font-size:26px;letter-spacing:-.01em;display:flex;align-items:center;gap:12px}
 #home h1 span{text-align:left;line-height:1.1}
 #home h1 small{display:block;font-size:15px;font-weight:500;letter-spacing:.01em;color:var(--mut)}
 #home p{margin:0;color:var(--mut);max-width:34ch}
