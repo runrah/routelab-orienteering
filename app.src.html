@@ -185,6 +185,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 #lLab{flex:1;background:#000b;color:#fff;border-radius:999px;padding:7px 12px;font:600 13px system-ui;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #toast{position:absolute;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000d;color:#fff;padding:9px 14px;border-radius:10px;font:600 13px system-ui;z-index:20;display:none;max-width:90%;text-align:center}
 #toast.on{display:block}
+/* at the top while the bar with buttons for the Map tab is shown, so that it covers none of them; a tap takes it away */
+body:has(#mbar.on) #toast{bottom:auto;top:calc(10px + env(safe-area-inset-top));left:calc(50% + 5px);width:max-content;max-width:calc(100% - 124px)}
 #recent{width:100%;max-width:360px;display:flex;flex-direction:column;gap:6px}
 #recent .rr{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:left;cursor:pointer}
 #recent .rr span{flex:1;min-width:0}#recent .rr b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -228,12 +230,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
   #rail #gInfo{flex-direction:column;gap:3px}
   .tbl kbd{display:inline-block;min-width:24px;text-align:center;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:2px 6px;font:600 12px system-ui;background:var(--bg)}
   #rkp{left:calc(50% + var(--rail)/2)}
-  #toast{left:calc(50% + var(--rail)/2);max-width:calc(90% - var(--rail));bottom:calc(80px + env(safe-area-inset-bottom))}
+  #toast,body:has(#mbar.on) #toast{left:calc(50% + var(--rail)/2);max-width:min(560px,calc(90% - var(--rail)))}#toast{bottom:calc(80px + env(safe-area-inset-bottom))}
+  #mBg>span{font-size:8.5px;letter-spacing:-.04em;overflow:visible}
   #modal,#nw{position:fixed;align-items:center;justify-content:center}
   #mbox,#nwb{width:min(560px,92vw);max-height:86vh;border-radius:16px}
   #mbox:has(.ly){width:min(1160px,95vw);height:92vh;max-height:92vh}.ly{flex-direction:row;gap:18px}.lyp{flex:1}.lys{flex:0 0 400px}
   #gen .gb{flex-direction:row-reverse}#gnSide{flex:0 0 380px}#gnMap{flex:1}
 }
+.bgp{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:52vh;overflow:auto}.bgp button{appearance:none;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;font:600 13px system-ui;cursor:pointer}.bgp button.on{border-color:var(--acc);background:var(--sel)}.bgp canvas{max-width:100%;height:110px;object-fit:contain;background:#fff}.bgl{margin-top:8px;border-top:1px solid var(--line)}.bgl .cr{cursor:default;padding:0}.bgl .cr .chip{padding:5px 9px}
 </style>
 </head>
 <body>
@@ -307,7 +311,7 @@ function fromS(X,Y){if(!rot)return [X,Y];const c=Math.cos(-rot),s=Math.sin(-rot)
 const rotAttr=()=>'rotate('+(rot*180/Math.PI)+' '+piv.x+' '+piv.y+')';
 const upr=(x,y)=>rot?{transform:'rotate('+(-rot*180/Math.PI)+' '+x+' '+y+')'}:{};
 function applyRot(){const g=document.getElementById('rotg');if(g){if(rot)g.setAttribute('transform',rotAttr());else g.removeAttribute('transform')}}
-let tT=0;function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('on'),ms||2600)}
+let tT=0;$('toast').onclick=()=>$('toast').classList.remove('on');function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('on'),ms||2600)}
 let DL=null;try{const u=window.claude&&window.claude.use&&window.claude.use('downloads');if(u&&u.then)u.then(d=>{DL=d}).catch(()=>{})}catch(e){}
 const COLORS=['#c2188c','#0057b8','#d35400','#127a3d','#6b3fa0','#b00020','#007c91','#8a6d00'];
 
@@ -315,7 +319,7 @@ $('pick').onclick=()=>$('file').click();
 $('file').onchange=e=>{const L=[...e.target.files];e.target.value='';if(L.length)openSome(L,true)};
 $('jfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openAny(f,false)};
 // Map or routes file: the content decides, not the name (phones may save a download as "x.wcd.txt"). Routes files are JSON, so they start with "{".
-const openSome=(L,home)=>L.length>1?openMany(L,home):openAny(L[0],home);
+const openSome=async(L,home)=>{try{if(await bgTake(L,home))return}catch(e){console.error(e);const m='Could not open this file: '+e.message;if(home)$('err').textContent=m;else toast(m,6000);return}return L.length>1?openMany(L,home):openAny(L[0],home)};
 async function openAny(f,fromHome){
   if(fromHome){$('err').textContent='';$('pair').replaceChildren()}
   try{if(/^PK\x03\x04/.test(await f.slice(0,4).text())){const A=await mtAutoZip(f);if(A){if(!fromHome){flushSave();exitLeg(false)}await mtOpenAuto(A);return}if(await openZip(f,fromHome))return;const M=(await zipRead(new Uint8Array(await f.arrayBuffer()))).filter(x=>MAP_EXT.test(x.name));if(M.length>1&&M.some(x=>isProj(x.data))){openMany([f],fromHome);return}f=await unzipMap(f)}}catch(e){const m='Could not open this file: '+e.message;if(fromHome)$('err').textContent=m;else toast(m,5000);return}
@@ -325,7 +329,7 @@ async function openAny(f,fromHome){
   if(!fromHome){flushSave();exitLeg(false)}
   // drop the added ending, so the map keeps its normal name and an earlier version is recognised
   const name=f.name.replace(/(\.(txt|json))+$/i,'').replace(/\.wcd\s*(\(\d+\))$/i,' $1.wcd');
-  load(name===f.name?f:new File([f],name)).then(verOpened);
+  await load(name===f.name?f:new File([f],name)).then(verOpened);
 }
 const goHome=()=>{setMode('r');flushSave();exitLeg(false);$('stage').classList.remove('on');$('home').style.display='flex';renderRecent()};
 const tgl=()=>{$('sheet').classList.toggle('open');dockSync();if(edOn)edRefresh();else if(mode==='m')mtRefresh()};
@@ -348,14 +352,14 @@ function openPick(){const i=document.createElement('input');i.type='file';i.mult
 const mTile=(id,t,key,tg)=>{const b=$(id);return [t,key,()=>b.click(),!!b&&!b.disabled,...(tg?[b.classList.contains('on')]:[])]},mKey=(t,key,k,can)=>[t,key,()=>document.body.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true})),can];
 const MENUS={
   File:()=>[['Open…','Ctrl+O',openPick],['Recent maps','',goHome],0,['Save…','Ctrl+S',()=>$('saveb').click()],['Versions and sharing…','',openFiles],['Routes file…','',openSaveLoad],0,
-    ['Print layouts…','',()=>{setMode('c');openLayouts()},courses.some(c=>c.seq.length>1)],['Print courses…','',()=>{setMode('c');prDialog()}],['Print a field sheet…','',()=>{setMode('m');mtPanelOpen('p')},!!MD],0,['Open a newer map…','',()=>{setMode('m');mtNewer()},!!MD],['New map…','',nwOpen],['Make a map from laser data…','',gnOpen]],
+    ['Print layouts…','',()=>{setMode('c');openLayouts()},courses.some(c=>c.seq.length>1)],['Print courses…','',()=>{setMode('c');prDialog()}],['Print a field sheet…','',()=>{setMode('m');mtPanelOpen('p')},!!MD],0,['Add a background to draw from…','',()=>{if(mode!=='m')setMode('m');bgPick()},!!MD],['Open a newer map…','',()=>{setMode('m');mtNewer()},!!MD],['New map…','',()=>{bgWait=null;nwOpen()}],['Make a map from laser data…','',gnOpen]],
   Edit:()=>{const m=mode==='m',c=mode==='c',can=id=>!!$(id)&&!$(id).disabled;return [['Undo','Ctrl+Z',()=>undoAny(false),m?can('mUn'):c?!!(edHist.length||edPath):rtHist.length>0],['Redo','Ctrl+Y',()=>undoAny(true),m?can('mRe'):c?can('eRe'):rtFut.length>0],
     ['Delete','Del',()=>m?mtDelSel():edObj&&objOf(edObj)?objDelete():edDelete(edSel),m?mtSel.length>0:c&&!!(edSel||edObj&&objOf(edObj))],0,['New course…','',()=>{setMode('c');edNewCourse()}],['Classes…','',()=>openClasses(),courses.length>0],0,['Settings for route times…','',openSettings]]},
   View:()=>{const w=wide(),m=mode==='m',S=$('stage').classList;return [...(w?[['Map','1',()=>setMode('m'),!!mapTab,m],['Courses','2',()=>setMode('c'),true,mode==='c'],['Routes','3',()=>setMode('r'),true,mode==='r'],0]:[]),['Zoom in','+',()=>$('zi').click()],['Zoom out','−',()=>$('zo').click()],['Fit','F',()=>$('zf').click()],0,
     ...(m?[]:[['Show routes','R',()=>$('rtc').click(),true,showR]]),...(mode!=='c'?[]:[['Show areas, symbols and comments','H',()=>{toggleSyms();symMenu();drawOv()},symKinds().length>0,!hidS]]),...(m?[]:[['Overprint (map shows through the course)','',()=>setOverprint(!overprint),true,overprint]]),
     ...(m&&w?[mKey('Hide or show the original map','W','w',!!MD)]:[]),...(w?[...(mode==='c'?[mTile('symb','Choose symbols to show…','S')]:[]),['Panel on the right','P',()=>setPanel(S.contains('nop')),true,!S.contains('nop')]]:[])]},
   // the tools of the tab with their keys; on the phone the menu box already shows them all
-  Tools:()=>mode==='m'?[mTile('mSym','Symbols…','S'),mTile('mSel','Select','E',1),mTile('mDraw','Draw','D',1),mTile('mCurve','Curve','B',1),mTile('mRect','Rectangle','R',1),mTile('mCirc','Circle','O',1),mKey('Freehand','Q','q',!!MD),mKey('Finish the drawing','Enter','Enter',!!mtDraft),0,mTile('mSq','Right angles','G',1),mTile('mSnap','Snap','N',1),0,
+  Tools:()=>mode==='m'?[mTile('mSym','Symbols…','S'),mTile('mSel','Select','E',1),mTile('mDraw','Draw','D',1),mTile('mCurve','Curve','B',1),mTile('mRect','Rectangle','R',1),mTile('mCirc','Circle','O',1),mKey('Freehand','Q','q',!!MD),mKey('Finish the drawing','Enter','Enter',!!mtDraft),0,mTile('mSq','Right angles','G',1),mTile('mSnap','Snap','N',1),mTile('mTrace','Trace a background','K',1),0,
       mTile('mSwap','Change symbol','C'),mTile('mTurn','Turn','T',1),mTile('mFlip','Flip side','X'),mTile('mCopy','Copy',''),mTile('mCut','Cut a line',''),mTile('mHole','Hole in an area',''),mTile('mJoin','Join lines',''),0,mTile('mMeas','Measure','M',1)]
     :mode==='c'?[mTile('eSel','Select','Esc',1),mTile('eC','New control','N',1),mTile('eS','New start','',1),mTile('eF','New finish','',1),mTile('eG','Cut a circle or line','X',1),mTile('eD','Control descriptions',''),0,mTile('crsb','Choose courses…','C'),mTile('legc','Leg by leg','L',1),mTile('tglA','Analyse','A',1)]
     :[mTile('crsb','Choose courses…','C'),mTile('legc','Leg by leg','L',1),mTile('tglA','Analyse','A',1),0,mKey('Previous leg','←','ArrowLeft',!!legView),mKey('Next leg','→','ArrowRight',!!legView),mKey('First leg','Home','Home',!!legView),mKey('Last leg','End','End',!!legView),mKey('Previous course','↑','ArrowUp',!!legView),mKey('Next course','↓','ArrowDown',!!legView),0,
@@ -3526,7 +3530,7 @@ $('lNext').onclick=()=>legView&&gotoLeg(legView.i+1);
 $('lExit').onclick=()=>exitLeg(true);
 // ================= KEYBOARD SHORTCUTS =================
 const KEYS=[['Right click','A round menu with tools. On a phone: hold a finger still'],['X','Cut a circle or a line: tap, or drag along it (Courses)'],['← →','Previous / next leg'],['↑ ↓','Previous / next course in leg view'],['Home End','First / last leg'],['L','Leg by leg on / off'],['Space','Play / pause the same-time dots'],[', .','Same-time dots 5 seconds back / forward'],['B','Dots to when the fastest route arrives'],
-  ['T','Find fastest routes for this leg'],['N','New route'],['Ctrl+Z Ctrl+Y','Undo / redo in the open tab. Z and Shift+Z do the same'],['Enter','Finish the route'],['C','Choose courses'],['S','Symbols (Map and Courses)'],['H','Hide / show forbidden areas, symbols, lines and comments (Courses)'],['R','Routes on / off'],['A','Analyse on / off'],['P','Hide / show the panel on the right'],['+ −','Zoom'],['Ctrl+S Ctrl+O','Save / open'],['F','Fit the leg or the map'],['1 2 3','Map, Courses and Routes tab'],['E','Course setting on / off (Courses and Routes)'],['Delete','Remove what is selected'],['Map tab: D E','Draw / select'],['B G N','Curve / right angles / snap on and off'],['Q','Freehand'],['R O','Rectangle / circle'],['T M','Turn / measure'],['X C','Flip side / change symbol'],['W','Hide / show the map from the file'],['Esc','Close a menu, stop drawing, leave leg view'],['?','This list']];
+  ['T','Find fastest routes for this leg'],['N','New route'],['Ctrl+Z Ctrl+Y','Undo / redo in the open tab. Z and Shift+Z do the same'],['Enter','Finish the route'],['C','Choose courses'],['S','Symbols (Map and Courses)'],['H','Hide / show forbidden areas, symbols, lines and comments (Courses)'],['R','Routes on / off'],['A','Analyse on / off'],['P','Hide / show the panel on the right'],['+ −','Zoom'],['Ctrl+S Ctrl+O','Save / open'],['F','Fit the leg or the map'],['1 2 3','Map, Courses and Routes tab'],['E','Course setting on / off (Courses and Routes)'],['Delete','Remove what is selected'],['Map tab: D E','Draw / select'],['B G N','Curve / right angles / snap on and off'],['Q','Freehand'],['K','Trace a background by tapping it'],['R O','Rectangle / circle'],['T M','Turn / measure'],['X C','Flip side / change symbol'],['W','Hide / show the map from the file'],['Esc','Close a menu, stop drawing, leave leg view'],['?','This list']];
 function openKeys(){$('mbox').innerHTML='<h3>Keyboard shortcuts</h3><table class="tbl">'+KEYS.map(k=>'<tr><td style="white-space:nowrap">'+k[0].split(' ').map(q=>'<kbd>'+q+'</kbd>').join(' ')+'</td><td>'+k[1]+'</td></tr>').join('')+'</table><div class="rb"><button class="btn" id="k_ok" style="margin-left:auto;padding:10px 20px">Done</button></div>';
   $('modal').classList.add('on');$('k_ok').onclick=()=>$('modal').classList.remove('on')}
 
@@ -4031,7 +4035,7 @@ function gpDrop(e){const d=dragC;if(e.type!=='pointerup'){gpStop();return}dragC=
 const gpText=g=>{const s=gpSpan(g);return 'Gap, '+Math.round((s?s.b-s.a:2*g.r)*AN_k())+' m '+(s?'long':'wide')};
 let gpR=0; // the size that was last used
 // ---- icons of our own, 24 x 24: [drawing, purple] ----
-const IC={curve:['<path d="M4.5 17.5C6 7 11 4.500 13 11S18.500 17 19.500 7"/><circle cx="4.500" cy="17.500" r="2"/><circle cx="19.500" cy="6.500" r="2"/>'],sel:['<path d="M7 3V19L11 15L14 21L16.5 19.8L13.6 14H19Z"/>'],cut:['<path d="M8.6 15.6L16.4 3M15.4 15.6L7.6 3"/><circle cx="7" cy="18.4" r="3"/><circle cx="17" cy="18.4" r="3"/>'],join:['<path d="M2 12H9M15 12H22M9 8V16M15 8V16"/><path d="M11.4 12H12.6"/>'],
+const IC={bg:['<path d="M3 4H21V20H3ZM3 9.500H10V4M10 13V20M14 9.500H21M10 13H15"/>'],trace:['<path stroke-dasharray="2 3" d="M3 19C6 9 10 20 13 11S19 6 21 4"/><path d="M13 21L14 17.500L19.500 12L22 14.500L16.500 20Z"/>'],curve:['<path d="M4.5 17.5C6 7 11 4.500 13 11S18.500 17 19.500 7"/><circle cx="4.500" cy="17.500" r="2"/><circle cx="19.500" cy="6.500" r="2"/>'],sel:['<path d="M7 3V19L11 15L14 21L16.5 19.8L13.6 14H19Z"/>'],cut:['<path d="M8.6 15.6L16.4 3M15.4 15.6L7.6 3"/><circle cx="7" cy="18.4" r="3"/><circle cx="17" cy="18.4" r="3"/>'],join:['<path d="M2 12H9M15 12H22M9 8V16M15 8V16"/><path d="M11.4 12H12.6"/>'],
   del:['<path d="M4 6H20M9 6V3.5H15V6M6 6L7 21H17L18 6M10 10V17M14 10V17"/>'],undo:['<path d="M4 9H14A5.5 5.5 0 0 1 14 20H8M8 4.5L3.5 9L8 13.5"/>'],copy:['<path d="M8 8H20V21H8ZM16 8V3H4V16H8"/>'],back:['<path d="M20 12H5M11 5.5L4.5 12L11 18.5"/>'],ok:['<path d="M4 13L10 19L20 5"/>'],
   draw:['<path d="M4 20L5.5 15L16 4.5L19.5 8L9 18.5ZM14 6.5L17.5 10"/>'],same:['<path d="M3 19C6 11 9 21 12 14"/><path d="M12 13L18 5L21 7.5L15 15.5L11.5 16.5Z"/>'],syms:['<circle cx="7" cy="7" r="3.5"/><path d="M14 10L17.5 3.5L21 10ZM3.5 14H10.5V20.5H3.5ZM14 14L21 21M21 14L14 21"/>'],hole:['<path d="M3 5L20 3L21 19L5 21Z"/><circle cx="12" cy="12" r="4"/>'],
   route:['<circle cx="5" cy="19" r="2.6"/><circle cx="19" cy="5" r="2.6"/><path d="M7 17C15 17 6 9 17 6.5"/>'],fast:['<path d="M13.5 2.5L5 14H11L9.5 21.5L19 9.5H12.5Z"/>'],leg:['<circle cx="12" cy="4.5" r="2.6"/><circle cx="12" cy="19.5" r="2.6"/><path d="M12 7.5V16.5"/><path d="M4 9L4 4L8 4M20 15V20H16"/>'],
@@ -6877,7 +6881,7 @@ function mtFlush(){clearTimeout(mtST);mtST=0;if(!MD||!FW||!fileKey)return Promis
   return mtx('fw','readwrite',s=>r?s.put(r,k):s.delete(k)).catch(e=>{console.error(e);toast('Your map changes could not be saved on this device. Press Save map to keep them.',6000)})}
 addEventListener('pagehide',()=>{if(mtST)mtFlush()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mtST)mtFlush()});
 // ---- called by load(): the drawing and the objects first, then the fieldwork ----
-function mtOpen(md){MD=md;try{iofJoin()}catch(e){console.error(e)}FW=mtNew();mtBase=mtSum();mtHist=[];mtFut=[];mtSel=[];mtDraft=null;mtG=null;mtPend='';mtNode=null;mtEls=null;mtShown=new Map();mtHidden=new Set();mtDefN=md.kind==='ocd'?md.defs.size:md.defs.length;mtDefs.n0=mtDefN;mtFrame=null;mtLine=null;mtAuto=null;mtMsg='';mtScans.forEach(s=>s.url&&URL.revokeObjectURL(s.url));mtScans=[];mtLay={gen:true,field:true};mtTool='sel';mtOutC=null;mtAN=mtSum();mtIcon.clear();mtCols.clear();mtUnc=false;mtGen++;mtColHid=new Set();mtSymHid=new Set();mtColSel=null;mtShape='';mtMeas=[];mtSet='';mtSym=iofOwn(mtSym)}
+function mtOpen(md){MD=md;bgP=bgW=bgLay=bgPC=null;bgOpen='';try{iofJoin()}catch(e){console.error(e)}FW=mtNew();mtBase=mtSum();mtHist=[];mtFut=[];mtSel=[];mtDraft=null;mtG=null;mtPend='';mtNode=null;mtEls=null;mtShown=new Map();mtHidden=new Set();mtDefN=md.kind==='ocd'?md.defs.size:md.defs.length;mtDefs.n0=mtDefN;mtFrame=null;mtLine=null;mtAuto=null;mtMsg='';mtScans.forEach(s=>s.url&&URL.revokeObjectURL(s.url));mtScans=[];mtLay={gen:true,field:true};mtTool='sel';mtOutC=null;mtAN=mtSum();mtIcon.clear();mtCols.clear();mtUnc=false;mtGen++;mtColHid=new Set();mtSymHid=new Set();mtColSel=null;mtShape='';mtMeas=[];mtSet='';mtSym=iofOwn(mtSym)}
 async function mtLoaded(state){
   const key=fileKey,md=MD,carry=mtCarry;mtCarry=null;if(!md)return;let fw=null,rep=null;
   const mark=md.kind==='ocd'?mtMarked():[...md.els.keys()].filter(i=>{const p=md.els[i].closest('part');return p&&p.getAttribute('name')===MT_FWPART});
@@ -6934,17 +6938,18 @@ function mtSnapAt(x,y,tol,sym){
     o.p.forEach((r,k)=>r.n.forEach((a,j)=>{const d=Math.hypot(a.x-x,a.y-y),end=!r.z&&(j===0||j===r.n.length-1),w=d*(end?.5:.75);if(d<=tol&&(!best||w<best.w))best={x:a.x,y:a.y,w,ref,k,s:j}}));
     if(cont)return;const q=nearOn(o,x,y,tol*.8);if(q&&(!best||q.d+tol*.4<best.w))best={x:q.x,y:q.y,w:q.d+tol*.4,ref,k:q.k,s:q.s}};
   if(mtLay.field)for(const o of FW.objs)go(o,'f'+o.id);if(mtLay.gen)for(let i=0;i<MD.n;i++)if(!H.has(i)){const o=MD.obj(i);if(o&&o.p)go(o,'b'+i)}
-  return best}
+  if(!cont){const q=bgSnap(x,y,tol*.9);if(q&&(!best||q.w<best.w))best=q}return best}
 // ---- tools: pointer, taps, keys ----
 const mtS=()=>MD.by[mtSym=iofOwn(mtSym)]||null,mtPx=()=>view.w/W;
 const mtAt=e=>{const r=st.getBoundingClientRect();return screenToMap(e.clientX-r.left,e.clientY-r.top)};
 const mtTol=t=>(t?18:9)*mtPx();
-function mtSetTool(t,quiet){if(mtDraft)mtDraft=null;mtTool=t;mtPend='';mtNode=null;mtMeas=[];if(t==='meas')mtSel=[];if(t==='draw'){mtSel=[];if(!mtS()){const k=mtRecent.find(k=>MD.by[k])||['505','101','408'].find(k=>MD.by[k])||(MD.syms.find(s=>!s.hid)||{}).key;mtSym=k||''}}if(!quiet)mtRefresh()}
+function mtSetTool(t,quiet){if(mtDraft)mtDraft=null;mtTool=t;mtPend='';mtNode=null;mtMeas=[];if(t==='meas')mtSel=[];if(t==='trace'){mtSel=[];const S=mtS();if(!S||S.t===1||S.t===4){const k=mtRecent.find(k=>MD.by[k]&&(MD.by[k].t===2||MD.by[k].t===3))||(MD.syms.find(s=>!s.hid&&!mtCrs(s.key)&&s.t===2)||{}).key;mtSym=k||''}}if(t==='draw'){mtSel=[];if(!mtS()){const k=mtRecent.find(k=>MD.by[k])||['505','101','408'].find(k=>MD.by[k])||(MD.syms.find(s=>!s.hid)||{}).key;mtSym=k||''}}if(!quiet)mtRefresh()}
 function mtChoose(k){
   const s=MD.by[k];if(!s)return;
   if(mtPend==='sym'){mtPend='';const n=mtSel.map(mtGet).filter(o=>o&&(o.t===s.t||o.t===2&&s.t===3||o.t===3&&s.t===2)).length;if(!n){toast('This symbol is of another kind (point, line, area or text)');mtRefresh();return}
     mtDo(()=>{mtSel=mtSel.map(r=>{const o=mtGet(r);if(o.t!==s.t&&!(o.p&&s.t>1&&s.t<4))return r;const q={...o,s:k,t:s.t};if(q.p&&s.t===3)q.p=q.p.map(p=>({...p,z:true}));return mtPut(r,q)})});mtUse(k);if(!wide()&&$('sheet').classList.contains('open'))tgl();return}
-  mtUse(k);mtSym=k;mtSetTool('draw',true);if(!wide()&&$('sheet').classList.contains('open'))tgl();mtRefresh()}
+  if(mtPend==='bgl'){mtPend='';mtSym=k;bgLayer(k);return}
+  mtUse(k);mtSym=k;if(!bgW)mtSetTool(mtTool==='trace'&&s.t!==1&&s.t!==4?'trace':'draw',true);if(!wide()&&$('sheet').classList.contains('open'))tgl();mtRefresh()}
 function mtUse(k){mtRecent=[k,...mtRecent.filter(q=>q!==k)].slice(0,8);try{localStorage.setItem('wcdviewer.mapsyms',JSON.stringify(mtRecent))}catch(e){}}
 try{mtRecent=JSON.parse(localStorage.getItem('wcdviewer.mapsyms')||'[]').filter(x=>typeof x==='string')}catch(e){}
 // next point of the drawing: snapped, or in steps of 90 degrees to the first side
@@ -6959,7 +6964,7 @@ function mtAddNode(q,h){
   if(l&&Math.hypot(l.x-q.x,l.y-q.y)<1)return;
   if(mtShape){if(n.length===(mtShape==='circ'?1:2)){const N=mtShapePts(n,q);if(!N)return;mtDraft.n=N;mtDraft.sh=true;mtFinish(true);return}n.push(nd(q.x,q.y));mtRefresh();return}
   // both points on the edge of the same object: an area follows that edge
-  if(l&&l.sn&&q.sn&&mtDraft.t===3&&l.sn.ref===q.sn.ref&&l.sn.k===q.sn.k&&!mtOpt.sq){const r=mtGet(q.sn.ref);if(r&&r.p){const R=r.p[l.sn.k],ln=N=>{const f=flatPart({z:false,n:N});let L=0;for(let i=1;i<f.length;i++)L+=Math.hypot(f[i][0]-f[i-1][0],f[i][1]-f[i-1][1]);return L},A=slice(R,l.sn.s,q.sn.s),B=R.z?slice(R,q.sn.s,l.sn.s).reverse().map(revNode):null,C=B&&B.length&&ln(B)<ln(A)?B:A;
+  if(l&&l.sn&&q.sn&&mtDraft.t===3&&l.sn.ref&&l.sn.ref===q.sn.ref&&l.sn.k===q.sn.k&&!mtOpt.sq){const r=mtGet(q.sn.ref);if(r&&r.p){const R=r.p[l.sn.k],ln=N=>{const f=flatPart({z:false,n:N});let L=0;for(let i=1;i<f.length;i++)L+=Math.hypot(f[i][0]-f[i-1][0],f[i][1]-f[i-1][1]);return L},A=slice(R,l.sn.s,q.sn.s),B=R.z?slice(R,q.sn.s,l.sn.s).reverse().map(revNode):null,C=B&&B.length&&ln(B)<ln(A)?B:A;
       if(C.length>1){if(C[0].o){l.o=C[0].o;l.mh=1}n.push(...C.slice(1).map(a=>({...a,au:1})));n[n.length-1].sn=q.sn;mtRefresh();return}}}
   const a=nd(q.x,q.y);if(q.sn)a.sn=q.sn;if(h){a.o=h;a.i=[2*a.x-h[0],2*a.y-h[1]];a.mh=1}else if(n.length&&mtHow()==='curve')a.cv=1;n.push(a);mtDraft.n=mtCurve(n);mtRefresh()}
 // A curve goes smoothly through the tapped points. `cv` on a point: the piece that leads to it is curved. Points with handles of their own
@@ -7027,7 +7032,7 @@ function mtDragged(o,g,p,free){
   return o}
 const mtTab={label:'Map',
   // the round menu may open: not while something is being drawn or lined up (there a right click finishes the drawing)
-  hold(){return !!MD&&!mtDraft&&!mtFrame&&!(mtPairs&&mtPairs.wait)&&mtPend!=='hole'&&!(mtG&&mtG.mv)},
+  hold(){return !!MD&&!bgP&&!bgW&&!mtDraft&&!mtFrame&&!(mtPairs&&mtPairs.wait)&&mtPend!=='hole'&&!(mtG&&mtG.mv)},
   menu(cx,cy,touch){
     mtG=null;const r=st.getBoundingClientRect(),p=screenToMap(cx-r.left,cy-r.top),h=mtHits(p.x,p.y,mtTol(touch))[0],ref=h&&h[2];mtPend='';
     if(ref&&!mtSel.includes(ref)){mtSel=[ref];mtNode=null}mtRefresh();const o=ref&&mtGet(ref),L=mtSel.map(mtGet).filter(Boolean),one=L.length===1?L[0]:null,sel=()=>{mtTool='sel'};
@@ -7038,14 +7043,15 @@ const mtTab={label:'Map',
       ['copy','Copy',!!L.length,()=>{sel();mtCopy()}],['undo','Undo',!!mtHist.length,()=>mtUndo()],['del','Delete',!!L.length,()=>{sel();mtDelSel()}]]},
   panes:()=>mtPanes(),
   enter(){mtAN=mtDirtyKey();mtWas=[FW.objs,FW.hid];mtColDraw();mtDrawScans();mtRail();mtRefresh()},
-  leave(){mtGhost([]);mtColDraw(true);mtMeas=[];mtDraft=null;mtG=null;mtPend='';mtNode=null;mtSel=[];mtFrame=null;mtPairs=null;mtDrawScans();$('mbar').classList.remove('on');st.style.cursor='';if(MD&&mtDirtyKey()!==mtAN)mtChanged();else refindKeep()},
+  leave(){mtGhost([]);mtColDraw(true);mtMeas=[];mtDraft=null;mtG=null;mtPend='';mtNode=null;mtSel=[];mtFrame=null;mtPairs=null;if(bgP)mtScanSave(bgP.s);bgP=bgW=bgLay=bgPC=null;mtDrawScans();$('mbar').classList.remove('on');st.style.cursor='';if(MD&&mtDirtyKey()!==mtAN)mtChanged();else refindKeep()},
   list(l){mtPanel(l)},draw(g,px){mtDraw(g,px)},
   down(e){
     if(!MD)return false;const touch=e.pointerType==='touch';mtBtn=e.button;mtTapAt=mtAt(e);
     if(mtG){ // a second finger: the map moves instead, and what was begun is dropped
-      if(mtG.id!==e.pointerId){if(mtG.touch){ptrs.set(mtG.id,{x:mtG.cx,y:mtG.cy});mtG=null;drawOv();return false}return true}return true}
+      if(mtG.id!==e.pointerId){if(mtG.touch){if(mtG.k==='bg'&&bgP)bgMove(bgP.s,mtG.m);ptrs.set(mtG.id,{x:mtG.cx,y:mtG.cy});mtG=null;drawOv();return false}return true}return true}
     if(ptrs.size||e.button===1||e.button===2||mtSpace||mtFrame||mtPairs&&mtPairs.wait)return false;
-    if(mtTool==='meas')return false;
+    if(bgW)return false;if(bgP){const p=mtAt(e),h=bgGrab(p,touch);if(!h)return false;mtG={id:e.pointerId,touch,cx:e.clientX,cy:e.clientY,sx:e.clientX,sy:e.clientY,p0:p,k:'bg',h,m:bgP.s.m.slice()};return true}
+    if(mtTool==='meas'||mtTool==='trace')return false;
     const p=mtAt(e),g={id:e.pointerId,touch,cx:e.clientX,cy:e.clientY,sx:e.clientX,sy:e.clientY,p0:p,alt:e.altKey,shift:e.shiftKey};
     if(mtTool==='draw'||mtPend==='hole'){const S=mtPend==='hole'?{t:3}:mtS();if(!S)return false;
       if(S.t===1){const h=mtSel.length===1&&mtGrab(p,touch);if(h&&h.k==='rot'){mtG={...g,...h,ref:mtSel[0]};return true}if(touch||!S.rot)return false;mtG={...g,k:'put'};return true}
@@ -7061,8 +7067,9 @@ const mtTab={label:'Map',
     return false},
   move(e){
     if(!MD)return false;
-    if(!mtG){if(e.pointerType==='mouse'&&!ptrs.size){const c=!e.target.closest||e.target.closest('#stage')&&!e.target.closest('#rail,#sheet,#mbar,#zoom,#dock,#pshow,#mdrop,#crow,.fly,#modal,#toast');mtCur=c?mtAt(e):null;if(mtDraft||mtMeas.length||mtTool==='draw'&&mtOpt.snap)mtSoon()}return false}
+    if(!mtG){if(e.pointerType==='mouse'&&!ptrs.size){const c=!e.target.closest||e.target.closest('#stage')&&!e.target.closest('#rail,#sheet,#mbar,#zoom,#dock,#pshow,#mdrop,#crow,.fly,#modal,#toast');mtCur=c?mtAt(e):null;if(mtDraft||mtMeas.length||mtTool==='trace'||mtTool==='draw'&&mtOpt.snap)mtSoon()}return false}
     if(e.pointerId!==mtG.id)return true;const g=mtG;g.cx=e.clientX;g.cy=e.clientY;const p=mtAt(e);if(Math.hypot(e.clientX-g.sx,e.clientY-g.sy)>(g.touch?6:4))g.mv=true;g.p=p;
+    if(g.k==='bg'){if(g.mv&&bgP)bgDrag(g,p,e.shiftKey);mtSoon();return true}
     if(g.k==='put'&&g.mv){mtPlace(g.p0,false);Object.assign(g,{k:'rot',put:true,ref:mtSel[0]})} // a new symbol: it stands where the press was, and the drag turns it
     if(g.k==='free'){for(const q of e.getCoalescedEvents&&e.getCoalescedEvents().length?e.getCoalescedEvents():[e]){const r=mtAt(q),l=g.P[g.P.length-1];if(Math.hypot(r.x-l[0],r.y-l[1])>1.2*mtPx())g.P.push([r.x,r.y])}}
     else if(g.k==='turn')g.a=mtTurnA(g,p,e.shiftKey);
@@ -7071,6 +7078,7 @@ const mtTab={label:'Map',
     mtSoon();return true},
   up(e){
     if(!MD||!mtG)return false;if(e.pointerId!==mtG.id)return true;const g=mtG;mtG=null;const p=mtAt(e);
+    if(g.k==='bg'){if(bgP){if(e.type==='pointercancel')bgMove(bgP.s,g.m);if(g.mv&&g.h==='size')bgP.s.ok=true}mtRefresh();return true}
     if(e.type==='pointercancel'){drawOv();return true}
     if(g.k==='free'){if(!g.mv){mtTap(p,g.touch,e.altKey);return true}
       const S=mtPend==='hole'?{t:3}:mtS(),px=mtPx(),q=mtAim(p,g.touch,e.altKey),L=g.P[g.P.length-1];if(q.close||q.sn)g.P.push([q.x,q.y]);
@@ -7089,16 +7097,17 @@ const mtTab={label:'Map',
     return true},
   tap(cx,cy,touch){const r=st.getBoundingClientRect(),p=screenToMap(cx-r.left,cy-r.top);if(mtBtn===2){if(mtDraft)mtFinish();return}if(mtBtn===1||mtFrame)return;mtTap(p,touch,false)},
   key(e){
-    const k=e.key.length===1?e.key.toLowerCase():e.key,go={e:()=>mtSetTool('sel'),v:()=>mtSetTool('sel'),d:()=>mtSetTool('draw'),z:()=>undoAny(e.shiftKey),y:()=>undoAny(true),Enter:()=>mtDraft&&mtFinish(),Delete:()=>mtNode?mtNodeDel():mtDelSel(),
-      Backspace:()=>mtDraft?mtUndo():mtNode?mtNodeDel():mtDelSel(),q:()=>mtSetHow('free'),b:()=>mtSetHow('curve'),r:()=>mtSetHow('rect'),o:()=>mtSetHow('circ'),t:()=>mtSetTool('turn'),m:()=>mtSetTool('meas'),p:()=>wide()&&setPanel($('stage').classList.contains('nop')),g:()=>mtToggle('sq'),n:()=>mtToggle('snap'),w:()=>{mtLay.gen=!mtLay.gen;mtLayers();mtRefresh()},x:()=>mtSel.length&&mtFlip(),c:()=>mtSel.length&&mtPendSet('sym'),
-      Escape:()=>{if(mtFrame){mtFrame=null}else if(mtDraft)mtDraft=null;else if(mtPend)mtPend='';else if(mtNode)mtNode=null;else if(mtTool!=='sel'){mtSetTool('sel');return}else mtSel=[];mtRefresh()}}[k];
-    if(k===' '){mtSpace=true;return true}if(!go)return false;if(e.repeat&&k!=='z')return true;go();return true}};
+    const k=e.key.length===1?e.key.toLowerCase():e.key,go={e:()=>mtSetTool('sel'),v:()=>mtSetTool('sel'),d:()=>mtSetTool('draw'),z:()=>undoAny(e.shiftKey),y:()=>undoAny(true),Enter:()=>bgP?bgEnd(true):bgW?bgWAdd():mtDraft&&mtFinish(),Delete:()=>mtNode?mtNodeDel():mtDelSel(),
+      Backspace:()=>mtDraft?mtUndo():mtNode?mtNodeDel():mtDelSel(),q:()=>mtSetHow('free'),b:()=>mtSetHow('curve'),r:()=>mtSetHow('rect'),o:()=>mtSetHow('circ'),t:()=>mtSetTool('turn'),k:()=>mtScans.length?mtSetTool(mtTool==='trace'?'sel':'trace'):mtPanelOpen('b'),m:()=>mtSetTool('meas'),p:()=>wide()&&setPanel($('stage').classList.contains('nop')),g:()=>mtToggle('sq'),n:()=>mtToggle('snap'),w:()=>{mtLay.gen=!mtLay.gen;mtLayers();mtRefresh()},x:()=>mtSel.length&&mtFlip(),c:()=>mtSel.length&&mtPendSet('sym'),
+      Escape:()=>{if(bgP){bgEnd(false);return}if(bgW)bgW=null;else if(mtFrame){mtFrame=null}else if(mtDraft)mtDraft=null;else if(mtPend)mtPend='';else if(mtNode)mtNode=null;else if(mtTool!=='sel'){mtSetTool('sel');return}else mtSel=[];mtRefresh()}}[k];
+    if(k===' '){mtSpace=true;return true}if((bgP||bgW)&&!/^(Escape|Enter|p)$/.test(k))return true;if(!go)return false;if(e.repeat&&k!=='z')return true;go();return true}};
 addEventListener('keyup',e=>{if(e.key===' ')mtSpace=false});
 st.addEventListener('contextmenu',e=>{if(!e.target.closest('input,textarea,#sheet,#modal'))e.preventDefault()});
 const mtRound=ob=>ob.p?{...ob,p:ob.p.map(r=>({z:r.z,n:mtClean(r.n)}))}:{...ob,x:p2(ob.x),y:p2(ob.y),...(ob.q?{q:ob.q.map(q=>q.map(Math.round))}:{})};
 function mtSnapEx(p,g){const o=mtSel[0],keep=mtLay;const s=mtSnapAt(p.x,p.y,9*mtPx(),(mtGet(o)||{}).s);mtLay=keep;return s&&s.ref!==o?{x:s.x,y:s.y}:null}
 function mtTap(p,touch,alt){
   if(mtPairs&&mtPairs.wait){const q=mtPairs.L[mtPairs.L.length-1];if(q)q.m=[p.x,p.y];mtRefresh();mtLineUp();return} // the place on the map that belongs to the tapped place in the picture
+  if(bgP){bgTap(p);return}if(bgW)return;if(mtTool==='trace'){bgTrace(p,touch);return}
   if(mtTool==='meas'){mtMeas=mtMeas.concat([[p.x,p.y]]);mtRefresh();return}
   if(mtPend==='cut'){mtCut(p,touch);return}
   if(mtTool!=='draw'&&mtPend!=='hole'){if(mtSel.length===1){const h=mtGrab(p,touch);if(h&&h.k==='node'){mtNode={k:h.pk,j:h.j};mtRefresh();return}}mtPick(p.x,p.y,mtTol(touch));return}
@@ -7183,7 +7192,7 @@ function mtDraw(g,px){
   else if(cur&&mtTool==='draw'&&!G&&mtS()&&mtS().t!==1&&mtS().t!==4)ghost=mtAim(cur,false,false);
   if(ghost&&(ghost.sn||ghost.close))el('circle',{cx:ghost.x,cy:Y(ghost.y),r:8*px,fill:'none',stroke:ghost.close?'#2e7d32':'#0067c0','stroke-width':2.5*px},g);
   if(mtPairs)mtPairs.L.forEach((q,i)=>{if(q.m){dot(q.m[0],q.m[1],9,'#0067c0');el('text',{x:q.m[0],y:Y(q.m[1])+4*px,'font-size':12*px,'text-anchor':'middle',fill:'#fff','font-weight':700,'font-family':'system-ui'},g).textContent=i+1}});
-  mtDrawFrame(g,px)}
+  bgDraw(g,px);mtDrawFrame(g,px)}
 // ---- symbol pictures ----
 const mtIcon=new Map(),mtCols=new Map(); // pictures, and the colours each symbol is drawn with
 function mtIconOf(k){let s=mtIcon.get(k);if(s)return s;const S=MD.by[k];if(!S)return '';const big=S.t===2?1:1,o={s:k,t:S.t};let vb='-160 -160 320 320';
@@ -7203,13 +7212,13 @@ function mtRail(){
     ['mSq','sq','90°','Draw with right angles only (G)',()=>mtToggle('sq'),1],['mRect','rect','Rectangle','Rectangle: one side, then the width (R)',()=>mtSetHow('rect'),1],['mCirc','circ','Circle','Circle: the middle, then the edge (O)',()=>mtSetHow('circ'),1],['mSnap','snap','Snap','Join on to lines and points nearby (N). Alt = not this time',()=>mtToggle('snap')]]);
   toolGroup(m,'Change what is selected',[['mSwap','swap','Symbol','Give it another symbol (C)',()=>mtPendSet('sym')],['mTurn','turn','Turn','Turn it by dragging (T)',()=>mtSetTool(mtTool==='turn'?'sel':'turn')],['mCopy','copy','Copy','Make a copy',()=>mtCopy()],['mFlip','flip','Flip side','Teeth and slope lines on the other side (X)',()=>mtFlip()],
     ['mCut','cut','Cut','Cut a line in two',()=>{mtTool='sel';mtPendSet('cut')}],['mHole','hole','Hole','Cut a hole in an area',()=>{mtTool='sel';mtPend='hole';mtDraft=null;mtRefresh()}],['mJoin','join','Join','Join two lines with the same symbol',()=>mtJoin()],['mDel','del','Delete','Delete (Del)',()=>mtDelSel()]]);
-  toolGroup(m,'Map',[['mUn','undo','Undo','Undo (Ctrl+Z)',()=>mtUndo(),1],['mRe','redo','Redo','Redo (Ctrl+Y)',()=>mtUndo(true),1],['mMeas','meas','Measure','Measure length and area (M)',()=>mtSetTool(mtTool==='meas'?'sel':'meas'),1],['mPap','paper','Paper','Field sheets and scans',()=>mtPanelOpen('p')],['mGen','gen','Generate','Make a map from laser data (.laz)',gnOpen]])}
+  toolGroup(m,'Map',[['mUn','undo','Undo','Undo (Ctrl+Z)',()=>mtUndo(),1],['mRe','redo','Redo','Redo (Ctrl+Y)',()=>mtUndo(true),1],['mMeas','meas','Measure','Measure length and area (M)',()=>mtSetTool(mtTool==='meas'?'sel':'meas'),1],['mBg','bg','Background','Pictures, PDF, DXF, SHP and other files to draw from',()=>mtPanelOpen('b')],['mTrace','trace','Trace','Tap a line or an area in the background: it is drawn with the chosen symbol (K)',()=>mtSetTool(mtTool==='trace'?'sel':'trace')],['mPap','paper','Paper','Field sheets and scans',()=>mtPanelOpen('p')],['mGen','gen','Generate','Make a map from laser data (.laz)',gnOpen]])}
 function mtRefresh(){
   if(mode!=='m'||!MD){return}mtRail();const S=mtS(),dr=mtTool==='draw',how=mtHow(),O=mtSel.map(mtGet).filter(Boolean),one=O.length===1?O[0]:null,on=(id,v)=>{$(id).classList.toggle('on',!!v);$(id).setAttribute('aria-pressed',!!v)},can=(id,v)=>{$(id).disabled=!v};
-  on('mSel',mtTool==='sel');on('mDraw',dr&&how==='pts');on('mCurve',dr&&how==='curve');on('mRect',dr&&how==='rect');on('mCirc',dr&&how==='circ');on('mSq',mtOpt.sq);on('mSnap',mtOpt.snap);on('mTurn',mtTool==='turn');on('mMeas',mtTool==='meas');on('mCut',mtPend==='cut');on('mSwap',mtPend==='sym');on('mHole',mtPend==='hole');
+  on('mSel',mtTool==='sel');on('mDraw',dr&&how==='pts');on('mCurve',dr&&how==='curve');on('mRect',dr&&how==='rect');on('mCirc',dr&&how==='circ');on('mSq',mtOpt.sq);on('mSnap',mtOpt.snap);on('mTurn',mtTool==='turn');on('mMeas',mtTool==='meas');on('mTrace',mtTool==='trace');can('mTrace',mtScans.length);on('mCut',mtPend==='cut');on('mSwap',mtPend==='sym');on('mHole',mtPend==='hole');
   can('mSwap',O.length);can('mCopy',O.length);can('mDel',O.length);can('mTurn',O.length||mtTool==='turn');can('mFlip',O.some(o=>o.t===2));can('mCut',one&&one.p);can('mHole',one&&one.t===3);can('mJoin',mtCanJoin());
   {const b=$('mSym');if(S&&b.dataset.k!==mtGen+'|'+mtSym){b.dataset.k=mtGen+'|'+mtSym;b.firstChild.remove();b.insertAdjacentHTML('afterbegin','<span class="mic">'+mtIconOf(mtSym)+'</span>');mtFitIcons(b);b.title='Symbol: '+symNo(mtSym)+' '+mtName(mtSym)}}
-  can('mUn',mtHist.length||mtDraft||mtMeas.length);can('mRe',mtFut.length);st.style.cursor=dr||mtPend==='hole'||mtPend==='cut'||mtTool==='meas'?'crosshair':mtTool==='turn'&&O.length?'grab':'';
+  can('mUn',mtHist.length||mtDraft||mtMeas.length);can('mRe',mtFut.length);st.style.cursor=dr||mtTool==='trace'||bgP&&bgP.how!=='move'||mtPend==='hole'||mtPend==='cut'||mtTool==='meas'?'crosshair':mtTool==='turn'&&O.length?'grab':'';
   mtBar();
   if(tab==='m'){mtTabs();dockSync();const l=$('list'),w=l.firstChild;
     if(mtPane==='s'&&w&&w.k===mtSymKey())mtSymOn();
@@ -7218,12 +7227,15 @@ function mtRefresh(){
 function mtBar(){
   const b=$('mbar'),i=$('mInfo'),B=$('mbtn');B.replaceChildren();let t='',ic='';const add=(s,fn,on)=>{const q=document.createElement('button');q.className='chip'+(on?' on':'')+(['Delete','Symbol…','Flip side','Cut','Hole','Join','Copy'].includes(s)?' dup':'');q.textContent=s;q.onclick=fn;B.appendChild(q)}; // dup: a computer has these in the column
   const S=mtS();
-  if(mtPairs){t=mtPairs.wait?'Tap the same place on the map':'';add('Back to the picture',mtLineUp)}
+  if(bgP||bgW)t=bgBar(add);
+  else if(mtPend==='bgl'){t='Choose the symbol for the layer “'+(bgLay?bgLay.s.v.L[bgLay.l].n:'')+'”';add('Cancel',()=>{mtPend='';bgLay=null;mtRefresh()})}
+  else if(mtPairs){t=mtPairs.wait?'Tap the same place on the map':'';add('Back to the picture',mtLineUp)}
   else if(mtFrame){mtFrameBar(add);t=mtFrameText()}
   else if(mtPend==='cut'){t='Tap where the line should be cut';add('Cancel',()=>mtPendSet('cut'))}
   else if(mtPend==='sym'){t='Choose the new symbol in the list';add('Cancel',()=>mtPendSet('sym'))}
   else if(mtDraft||mtPend==='hole'){t=mtPend==='hole'?'Draw the hole':mtName(mtSym);const n=mtDraft?mtDraft.n.length:0;if(mtShape&&n)t+=mtShape==='circ'?' · now the edge':n>1?' · now the width':' · now the next corner';if(n>1&&!mtShape)add('Finish',()=>mtFinish(),true);if(n>2&&mtDraft.t===2)add('Close loop',()=>mtFinish(true));if(n)add('Undo point',()=>mtUndo());add('Cancel',()=>{mtDraft=null;mtPend='';mtRefresh()})}
   else if(mtTool==='meas'){const n=mtMeas.length;t=n>1?mtMeasT(mtMeas):(wide()?'Click':'Tap')+' along what you want to measure';if(n)add('Undo point',()=>mtUndo());if(n>1)add('Start again',()=>{mtMeas=[];mtRefresh()});add('Done',()=>mtSetTool('sel'),true)}
+  else if(mtTool==='trace'){ic=mtSym;t=mtName(mtSym)+' · '+(wide()?'click ':'tap ')+(S&&S.t===3?'inside an area':'a line')+' in the background';add('Symbol…',()=>mtPanelOpen('s'));B.lastChild.classList.remove('dup');if(mtSel.length)add('Undo',()=>mtUndo());add('Done',()=>mtSetTool('sel'),true)}
   else if(mtTool==='turn'){t=mtSel.length?'Drag around to turn it':'Press on what you want to turn, and drag around';if(mtSel.length){add('↺ 90°',()=>mtTurnBy(Math.PI/2));add('90° ↻',()=>mtTurnBy(-Math.PI/2))}add('Done',()=>{const k=mtSel;mtSetTool('sel',true);mtSel=k;mtRefresh()},true)}
   else if(mtTool==='draw'&&!mtSel.length){ic=mtSym;t=mtName(mtSym)+(!S?'':(S.t===2||S.t===3)&&mtShape?mtShape==='circ'?' · the middle first, then the edge':' · two corners first, then the width':S.t===1?wide()?' · click to place'+(S.rot?', drag to turn it':''):' · tap to place':S.t===4?' · tap where the text begins':mtOpt.free?' · drag to draw':mtHow()==='curve'?' · '+(wide()?'click':'tap')+' points along the curve':mtOpt.sq?' · '+(wide()?'click':'tap')+' the corners, all at right angles':wide()?' · click for points, drag for curves':' · tap for points')}
   else if(mtSel.length){const o=mtSel.map(mtGet).filter(Boolean),a=o[0];if(!a)return b.classList.remove('on');
@@ -7237,14 +7249,14 @@ function mtPanelOpen(t){mtPane=t;if(wide())setPanel(true);if(!$('sheet').classLi
 let mtPane='s';
 // ---- panel: symbols, check in the forest, layers, paper ----
 // the names of the panel's pages
-function mtPanes(){const n=mtUncAll().length,h=mtColHid.size;return [['s','Symbols'],['o','Colours'+(h?' ('+h+' hidden)':'')],['l','Layers'],['c','Check'+(n?' ('+n+')':'')],['p','Paper']]}
+function mtPanes(){const n=mtUncAll().length,h=mtColHid.size;return [['s','Symbols'],['o','Colours'+(h?' ('+h+' hidden)':'')],['l','Layers'],['c','Check'+(n?' ('+n+')':'')],['b','Background'],['p','Paper']]}
 function mtTabs(){
   if(!MD)return;const P=mtPanes(),T=$('tabs'),k=P.join('|')+mtPane;if(T.dataset.k===k&&T.firstChild&&T.firstChild.dataset.p)return;T.dataset.k=k;T.replaceChildren();
   for(const [p,t] of P){const b=document.createElement('button');b.className='chip tab'+(p===mtPane?' on':'');b.dataset.p=p;b.textContent=t;b.onclick=e=>{e.stopPropagation();mtPane=p;if(!$('sheet').classList.contains('open'))tgl();mtRefresh()};T.appendChild(b)}}
 function mtPanel(l){
   l.className='';if(!MD){l.innerHTML='<div class="sub">Open a map first.</div>';return}
   if(mtPane==='s'&&wide())l.className='split';
-  ({s:mtPaneSym,o:mtPaneCol,l:mtPaneLay,c:mtPaneChk,p:mtPanePap})[mtPane](l)}
+  ({s:mtPaneSym,o:mtPaneCol,l:mtPaneLay,c:mtPaneChk,b:bgPane,p:mtPanePap})[mtPane](l)}
 const mtDiv=(l,c,t)=>{const d=document.createElement('div');d.className=c;if(t!==undefined)d.textContent=t;l.appendChild(d);return d};
 const mtBtns=(l,A)=>{const d=mtDiv(l,'rb');d.style.padding='0 8px 8px';for(const [t,fn,on] of A){const b=document.createElement('button');b.className='chip'+(on?' on':'');b.textContent=t;b.onclick=fn;d.appendChild(b)}return d};
 // ---- the symbol window ----
@@ -7289,7 +7301,7 @@ function mtPaneLay(l){
   const C=mtCnt(),tog=(t,sub,on,fn)=>{const d=document.createElement('label');d.className='fr';d.innerHTML='<span></span><input type="checkbox" style="width:22px;height:22px">';d.firstChild.textContent=t;if(sub){const s=document.createElement('div');s.className='note';s.style.padding='0';s.textContent=sub;d.firstChild.appendChild(s)}d.lastChild.checked=on;d.lastChild.onchange=e=>{fn(e.target.checked);mtRefresh()};d.style.margin='0 8px';l.appendChild(d)};
   tog('Fieldwork',[C.n+' new',C.c+' corrected',C.d+' deleted'].join(' · '),mtLay.field,v=>{mtLay.field=v;mtLayers()});tog('Map from the file',mapName(fileName)+' · '+plural(MD.n,'object'),mtLay.gen,v=>{mtLay.gen=v;mtLayers()});
   tog('Mark fieldwork in blue','',mtOpt.hi,v=>{mtOpt.hi=v;mtKeep()});
-  if(mtScans.length)mtScans.forEach(s=>tog('Scan: '+s.name,'',s.on,v=>{s.on=v;mtScanSave(s);mtDrawScans()}));
+  if(mtScans.length)mtScans.forEach(s=>tog((s.sheet>0?'Scan: ':'Background: ')+s.name,'',s.on,v=>{s.on=v;mtScanSave(s);mtDrawScans()}));
   if(mtMsg)mtDiv(l,'note',mtMsg);if(C.lost)mtDiv(l,'note',plural(C.lost,'object')+' you had corrected or deleted could not be found in this map. Your own drawing is still there.');
   mtDiv(l,'hd','A newer generated map');mtDiv(l,'note','Open the new map from AutOmap here. Everything under Fieldwork is moved to it, and the objects you had corrected or deleted stay away.');mtBtns(l,[['Open a newer map…',mtNewer],['Make one from laser data…',gnOpen]]);
   if(mtDirty())mtBtns(l,[['Remove all fieldwork…',()=>{$('mbox').innerHTML='<h3>Remove all fieldwork?</h3><p style="margin:0">'+esc([C.n+' new',C.c+' corrected',C.d+' deleted'].join(', '))+' objects go back to the map in the file. Undo brings them back.</p><div class="rb" style="margin-top:12px"><button class="btn sec" id="mr_x" style="padding:10px 20px">Cancel</button><button class="btn" id="mr_ok" style="margin-left:auto;padding:10px 20px">Remove</button></div>';$('modal').classList.add('on');$('mr_x').onclick=()=>$('modal').classList.remove('on');$('mr_ok').onclick=()=>{$('modal').classList.remove('on');mtDo(()=>{const own=FW.hid.filter(h=>h.own);FW.objs=own.map(h=>({...MD.obj(h.i),id:FW.next++}));FW.hid=own;mtSel=[]})}}]])}
@@ -7371,9 +7383,9 @@ function mtPanePap(l){
   mtBtns(l,[['Make a field sheet…',()=>{mtDraft=null;mtPend='';mtSel=[];mtFrame={paper:'A4',land:true,scale:[5000,10000].includes(mapScale)?mapScale===5000?2500:5000:mapScale===4000?2500:7500,pale:true,unc:mtUncAll().length>0};if(!wide()&&$('sheet').classList.contains('open'))tgl();mtRefresh();mtFrameFit();mtRefresh()},true]]);
   for(const s of FW.sheets.slice().reverse()){const d=mtDiv(l,'it'+(mtShowS===s.id?' sel':''));d.innerHTML='<span style="flex:1"></span>';d.firstChild.textContent='Sheet '+s.id+' · '+s.paper+' · 1:'+s.scale+' · '+localDay(s.at);d.onclick=()=>{mtShowS=mtShowS===s.id?0:s.id;if(mtShowS)fitPts(s.m.map(p=>[p[0],flipSum-p[1]]),300);mtRefresh()};
     const b=document.createElement('button');b.className='chip';b.textContent='PDF';b.onclick=async e=>{e.stopPropagation();toast('Making the PDF…');try{await mtSavePdf(s,await mtSheetPdf(s))}catch(x){toast('The PDF could not be made: '+x.message,5000)}};d.appendChild(b)}
-  mtDiv(l,'hd','2. Load it again');mtDiv(l,'note','An older map or an aerial photo to draw from can be loaded here too. A scan is best. A photo from straight above works too, when all four marks are in it. On the computer you can use a picture from Dropbox or your phone.');
+  mtDiv(l,'hd','2. Load it again');mtDiv(l,'note','An older map, an aerial photo or a floor plan to draw from is added under Background. A scan is best. A photo from straight above works too, when all four marks are in it. On the computer you can use a picture from Dropbox or your phone.');
   mtBtns(l,[['Load a scan or photo…',()=>{const i=document.createElement('input');i.type='file';i.accept='image/*,application/pdf,.pdf';i.onchange=()=>i.files[0]&&mtLoadScan(i.files[0]);i.click()},!!FW.sheets.length]]);
-  if(mtScans.length)mtDiv(l,'hd','3. Trace');for(const s of mtScans){const d=mtDiv(l,'rc');d.innerHTML='<div class="rh"><span></span></div><div class="fr"><span>Strength</span><input type="range" min="0.1" max="1" step="0.05" style="width:150px;padding:0"></div>';d.querySelector('span').textContent=s.name;const r=d.querySelector('input');r.value=s.op;r.oninput=()=>{s.op=+r.value;mtDrawScans()};r.onchange=()=>mtScanSave(s);
+  if(mtScans.some(s=>s.sheet>0))mtDiv(l,'hd','3. Trace');for(const s of mtScans.filter(s=>s.sheet>0)){const d=mtDiv(l,'rc');d.innerHTML='<div class="rh"><span></span></div><div class="fr"><span>Strength</span><input type="range" min="0.1" max="1" step="0.05" style="width:150px;padding:0"></div>';d.querySelector('span').textContent=s.name;const r=d.querySelector('input');r.value=s.op;r.oninput=()=>{s.op=+r.value;mtDrawScans()};r.onchange=()=>mtScanSave(s);
     const b=mtBtns(d,[[s.on?'Hide':'Show',()=>{s.on=!s.on;mtScanSave(s);mtDrawScans();mtRefresh()},s.on],['Only the pen',async()=>{s.pen=!s.pen;try{await mtPenArt(s)}catch(e){s.pen=false}mtScanSave(s);mtDrawScans();mtRefresh()},s.pen],['Zoom to',()=>{const [x,y,ax,ay,bx,by]=s.m;fitPts([[x,y],[x+ax,y+ay],[x+bx,y+by],[x+ax+bx,y+ay+by]].map(p=>[p[0],flipSum-p[1]]),200)}],['Line up again',async()=>{try{mtPairs={src:await mtBitmap(s.src),name:s.name,sheet:s.sheet,c:s.c,L:s.L||[],id:s.id};mtLineUp()}catch(e){toast('The picture could not be opened')}}],
       ['Remove',()=>{mtx('scan','readwrite',q=>q.delete(s.id)).catch(()=>{});mtScans=mtScans.filter(q=>q!==s);mtDrawScans();mtRefresh()}]]);b.style.padding='0'}}
 // ---- the picture ----
@@ -7454,12 +7466,12 @@ function mtLineUp(){
     try{const c2=mtWarp(P.src,T,B,!!s),old=mtScans.find(q=>q.id===P.id),n=old||{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),op:.85,on:true,pen:false};Object.assign(n,{proj:mtProj(),geo:mtGeo(),name:s?'Sheet '+s.id+' · '+P.name:P.name,sheet:P.sheet,c:P.c,L:P.L,m:[B.x0,B.y1,B.x1-B.x0,0,0,B.y0-B.y1],blob:await canBlob(c2,'image/jpeg',.88),src:await canBlob(P.src,'image/jpeg',.9),on:true});
       if(n.url){URL.revokeObjectURL(n.url);n.url=''}n.penB=null;if(n.pen)await mtPenArt(n);if(!old)mtScans.push(n);mtScanSave(n);mtPairs=null;$('modal').classList.remove('on');mtPane='p';mtDrawScans();const [x,y,ax,,,by]=n.m;fitPts([[x,flipSum-y],[x+ax,flipSum-y-by]],100);mtRefresh();toast(!s&&L.length>4?'The picture lies on the map, within '+Math.ceil(T.err*AN_k())+' m':'The picture lies on the map. Choose a symbol and trace.',4000)}
     catch(e){console.error(e);$('lu_e').textContent='That did not work: '+e.message;$('lu_ok').disabled=false;$('lu_ok').textContent='Lay on the map'}}}
-const mtScanSave=s=>{const {url,...q}=s;mtx('scan','readwrite',o=>o.put(q)).catch(e=>toast('The scan could not be kept on this device',4000))};
+const mtScanSave=s=>{const {url,geo1,su1,...q}=s;mtx('scan','readwrite',o=>o.put(q)).catch(e=>toast('The scan could not be kept on this device',4000))};
 // only the pen: strongly coloured red or blue lines stay, everything else becomes clear
 async function mtPenArt(s){if(!s.pen||s.penB)return;const c=await mtBitmap(s.blob),x=c.getContext('2d'),I=x.getImageData(0,0,c.width,c.height),D=I.data;for(let i=0;i<D.length;i+=4){const r=D[i],g=D[i+1],b=D[i+2],a=Math.max(Math.min((r-Math.max(g,b)-55)*5,255),Math.min((b-Math.max(r,g*1.02)-45)*5,255));if(a<=0){D[i+3]=0;continue}const red=r>b;D[i]=red?215:20;D[i+1]=red?0:60;D[i+2]=red?30:220;D[i+3]=a}x.putImageData(I,0,0);s.penB=await canBlob(c,'image/png')}
 function mtDrawScans(){
-  const r=$('rotg');if(!r)return;r.querySelectorAll('image.mscan').forEach(e=>e.remove());if(mode!=='m')return; // scans belong to the Map tab: not in the way of courses, routes and prints
-  for(const s of mtScans){if(!s.on)continue;const pen=s.pen&&s.penB,want=pen?'p':'j';if(!s.url||s.uk!==want){if(s.url)URL.revokeObjectURL(s.url);s.url=URL.createObjectURL(pen?s.penB:s.blob);s.uk=want}const [x,y,ax,ay,bx,by]=s.m,e=document.createElementNS(NS,'image');e.setAttribute('class','mscan');e.setAttribute('width',1);e.setAttribute('height',1);e.setAttribute('preserveAspectRatio','none');e.setAttribute('transform','matrix('+[ax,-ay,bx,-by,x,flipSum-y].join(' ')+')');e.setAttribute('opacity',s.op);e.style.mixBlendMode=pen?'normal':'multiply';e.setAttribute('href',s.url);r.appendChild(e)}}
+  const r=$('rotg');if(!r)return;r.querySelectorAll('.mscan').forEach(e=>e.remove());if(mode!=='m')return; // scans belong to the Map tab: not in the way of courses, routes and prints
+  for(const s of mtScans){if(!s.on)continue;if(bgVec(s)){const e=bgEl(s);e.dataset.bg=s.id;e.setAttribute('transform',bgMat(s));r.appendChild(e);continue}const pen=s.pen&&s.penB,want=pen?'p':'j';if(!s.url||s.uk!==want){if(s.url)URL.revokeObjectURL(s.url);s.url=URL.createObjectURL(pen?s.penB:s.blob);s.uk=want}const [x,y,ax,ay,bx,by]=s.m,e=document.createElementNS(NS,'image');e.setAttribute('class','mscan');e.dataset.bg=s.id;e.setAttribute('width',1);e.setAttribute('height',1);e.setAttribute('preserveAspectRatio','none');e.setAttribute('transform','matrix('+[ax,-ay,bx,-by,x,flipSum-y].join(' ')+')');e.setAttribute('opacity',s.op);e.style.mixBlendMode=pen?'normal':'multiply';e.setAttribute('href',s.url);r.appendChild(e)}}
 // ---- saving: the map file with the fieldwork in it ----
 const mtWcdAt=b=>{for(const s of findOcadStarts(b)){const n=u32(b,s-8);if(s>=8&&!u32(b,s-4)&&n>1000&&s+n<b.length)return s}return -1};
 function mapBytes(){ // the open file with the map changes, else the file as it was opened
@@ -7521,6 +7533,580 @@ async function mtOpenAuto(A){
   const key=fileKey;await mtx('auto','readwrite',s=>s.put(A.auto,key)).catch(e=>console.warn(e));
   if(A.tif)try{const D=await loadDemFiles([A.tif]);if(key===fileKey){DEM=D;await demSave();if(routes.length)recompute()}}catch(e){console.error(e);toast('The map is open, but its height model could not be used: '+e.message,6000)}
   await verOpened();if(mode!=='m')setMode('m')}
+// ================= BACKGROUNDS TO DRAW FROM =================
+// Pictures, PDF, DXF, SHP and other files that lie over the map in the Map tab while one draws. They are never part of the map and never leave the
+// device: they are kept with the scans (mtScans, IndexedDB). Fields of one, besides those of a scan: bg:1, w,h size in its own units (u to the right,
+// v down), m where it lies ([x,y] its top left corner, [ax,ay] and [bx,by] its whole width and height, in map units), blob its picture (or none),
+// v its lines {L:[{n name,c colour,on}],O:[{l layer,t 1 point|2 line|3 area,p:[flat u,v lists]}],T:[{l,x,y,h,tx,a}],F:[{n field,v:[values],i:[value of each object]}]},
+// mm paper millimetres in one unit, su metres in one unit when the file says so, ok: its size on the ground is known.
+let bgP=null,bgW=null,bgWait=null,bgLay=null,bgMsg='',bgOpen='';
+const BG_EXT=/\.(pdf|png|jpe?g|jfif|webp|gif|bmp|avif|heic|heif|svg|tiff?|dxf|dwg|shp|shx|dbf|prj|cpg|qpj|sbn|sbx|geojson|gpx|kml|kmz|[jptgb][pngit]?[gf]w|wld)$/i,BG_SIDE=/\.(shx|dbf|prj|cpg|qpj|sbn|sbx|[jptgb][pngit]?[gf]w|wld)$/i;
+const bgNo=m=>{throw new Error(m)},bgBase=n=>n.replace(/\.[^.]*$/,'').toLowerCase();
+const bgNew=(name,o)=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),bg:1,proj:mtProj(),geo:mtGeo(),name:name.slice(0,80),on:true,op:.85,pen:false,...o});
+// is this a file to draw from, and not a map? By content where the name says nothing
+async function bgIs(f){
+  const b=new Uint8Array(await f.slice(0,600).arrayBuffer()),t=new TextDecoder('latin1').decode(b);
+  if(/^%PDF|^\x89PNG|^\xFF\xD8\xFF|^GIF8|^BM.{4}\0\0|^RIFF....WEBP/s.test(t)||/^(II\*\0|MM\0\*)/.test(t)||b[0]===0&&b[1]===0&&b[2]===0x27&&b[3]===0x0A)return true;
+  if(/^AC10\d\d/.test(t)||/^AutoCAD Binary DXF/.test(t)||/^\s*(999\s[^\n]*\n\s*)*0\s*\r?\n\s*SECTION/.test(t))return true;
+  if(/"type"\s*:\s*"(FeatureCollection|Feature|GeometryCollection|(Multi)?(Point|LineString|Polygon))"/.test(t)&&!/wcd-viewer/.test(t))return true;
+  if(/<(svg|gpx|kml)[\s>]/i.test(t))return true;return BG_EXT.test(f.name.replace(/(\.txt)$/i,''))&&!/\.(tiff?)$/i.test(f.name)}
+// files that were opened: true when they are something to draw from, and are taken care of here
+async function bgTake(files,home){
+  let L=[...files];const zip=await Promise.all(L.map(async f=>/^PK\x03\x04/.test(await f.slice(0,4).text())));
+  if(zip.some(Boolean)){const out=[];for(const [i,f] of L.entries()){if(!zip[i]){out.push(f);continue}const Z=await bgUnzip(f);if(Z.some(q=>/\.(wcd|ocd|omap|xmap|json)$/i.test(q.name))||!Z.some(q=>BG_EXT.test(q.name)))return false;out.push(...Z.filter(q=>BG_EXT.test(q.name)))}L=out}
+  if(!L.length)return false;for(const f of L)if(!BG_SIDE.test(f.name)&&!await bgIs(f))return false;
+  if(home||!MD||!$('stage').classList.contains('on')){await bgNewMap(L);return true}
+  if(mode!=='m')setMode('m');await bgAdd(L);return true}
+async function bgUnzip(f){
+  const b=new Uint8Array(await f.arrayBuffer());let e=b.length-22;while(e>=0&&u32(b,e)!==0x06054b50)e--;if(e<0)bgNo('the .zip file is damaged');let p=u32(b,e+16);const out=[];let sum=0;
+  for(let i=u16(b,e+10);i--;){const n=u16(b,p+28),name=new TextDecoder().decode(b.subarray(p+46,p+46+n)),m=u16(b,p+10),z=u32(b,p+20),o=u32(b,p+42);sum+=u32(b,p+24);p+=46+n+u16(b,p+30)+u16(b,p+32);if(/\/$/.test(name)||/^__MACOSX|(^|\/)\./.test(name)||m&&m!==8)continue;if(sum>1.5e9)bgNo('the .zip file is too large');
+    const s=o+30+u16(b,o+26)+u16(b,o+28),d=b.slice(s,s+z);out.push(new File([m?await pipe(d,new DecompressionStream('deflate-raw')):d],name.replace(/^.*[\\/]/,'')))}
+  return out}
+// nothing is open: first an empty map. Its place comes from the file when that has one
+async function bgNewMap(L){
+  bgWait=L;await nwOpen();if(!NW)return;let at='',w=0,h=0;
+  try{const G=[];for(const g of bgSets(L))if(/\.(shp|geojson|json|gpx|kml|kmz|tiff?|png|jpe?g)$/i.test(g.f.name)){const r=await bgRead(g,true);if(r&&r.crs&&r.box)G.push(r)}
+    if(G.length){const q=G[0],[x0,y0,x1,y1]=q.box,c=bgLL(q.crs,(x0+x1)/2,(y0+y1)/2),a=bgLL(q.crs,x0,(y0+y1)/2),b=bgLL(q.crs,x1,(y0+y1)/2),d=bgLL(q.crs,(x0+x1)/2,y0),e=bgLL(q.crs,(x0+x1)/2,y1),R=111320;
+      at=c[0].toFixed(5)+', '+c[1].toFixed(5);w=Math.ceil((b[1]-a[1])*R*Math.cos(c[0]*Math.PI/180)/50)*50+100;h=Math.ceil((e[0]-d[0])*R/50)*50+100}}catch(e){console.warn(e)}
+  if(bgWait!==L||!NW||!$('nw').classList.contains('on'))return;if(at&&w<=30000&&h<=30000){NW.at=at;NW.w=w;NW.h=h}nwOpen()}
+// files that belong together (.shp with .dbf and .prj, a picture with its world file)
+function bgSets(L){const S=L.filter(f=>BG_SIDE.test(f.name)),out=[];for(const f of L)if(!BG_SIDE.test(f.name)){const g={f,x:{}};for(const s of S)if(bgBase(s.name)===bgBase(f.name)){const e=s.name.split('.').pop().toLowerCase();g.x[/w$|^wld$/.test(e)?'wld':e]=s}out.push(g)}
+  if(!out.length)bgNo(S.some(f=>/\.(shx|dbf|prj)$/i.test(f.name))?'the .shp file is missing. Choose the .shp together with the files that have the same name, or the .zip they came in':'this file only belongs to another one. Choose the picture as well');return out}
+const bgText=b=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){return new TextDecoder('windows-1252').decode(b)}};
+// one file -> {name, w,h,v,blob, crs+geo (its place) | su (metres per unit) | mm}. quick: only the place
+async function bgRead(g,quick){
+  const f=g.f,nm=f.name.replace(/\.[^.]*$/,''),b=new Uint8Array(await f.arrayBuffer()),t=new TextDecoder('latin1').decode(b.subarray(0,600));
+  if(/^AC10\d\d/.test(t))bgNo('this is a .dwg file, which only AutoCAD’s own programs read fully. Save it as .dxf and open that');
+  if(/^AutoCAD Binary DXF/.test(t))bgNo('this is a binary .dxf file. Save it as an ordinary (ASCII) .dxf');
+  if(/^%PDF/.test(t))return bgPdf(b,nm);
+  if(b[0]===0&&b[1]===0&&b[2]===0x27&&b[3]===0x0A)return bgShp(b,g.x,nm);
+  if(/^\s*(999\s[^\n]*\n\s*)*0\s*\r?\n\s*SECTION/.test(t))return bgDxf(bgText(b),nm);
+  if(/^(II\*\0|MM\0\*)/.test(t))return bgTif(b,g,nm,quick);
+  if(/^(II\+\0|MM\0\+)/.test(t))bgNo('BigTIFF files cannot be read. Save it as an ordinary GeoTIFF');
+  if(/^[\uFEFF\s]*\{/.test(new TextDecoder().decode(b.subarray(0,64))))return bgGeoJson(JSON.parse(new TextDecoder().decode(b)),nm);
+  if(/^PK\x03\x04/.test(t)){const k=(await bgUnzip(f)).find(q=>/\.kml$/i.test(q.name));if(!k)bgNo('there is nothing to draw from in this file');return bgKml(await k.text(),nm)}
+  if(/<gpx[\s>]/i.test(t))return bgKml(bgText(b),nm);if(/<kml[\s>]/i.test(t))return bgKml(bgText(b),nm);
+  return bgPic(f,b,g,nm,/<svg[\s>]/i.test(t)||/\.svg$/i.test(f.name),quick)}
+// ---- places: coordinate systems the app knows. {ll:1} degrees, {merc:1} web maps, else transverse Mercator {l0,k,fe,fn} ----
+function bgEpsg(c){c=+c||0;const z=utmZone(c),tm=(l0,k,fe,fn)=>({l0,k,fe,fn:fn||0});if(z)return tm(z*6-183,.9996,5e5);if(c>32700&&c<=32760)return tm((c-32700)*6-183,.9996,5e5,1e7);
+  if(c===4326||c===4258||c===4269||c===4619)return {ll:1};if(c===3857||c===900913||c===3785)return {merc:1};if(c===3006)return tm(15,.9996,5e5);if(c===3067)return tm(27,.9996,5e5);
+  if(c>=3007&&c<=3018)return tm([12,13.5,15,16.5,18,14.25,15.75,17.25,18.75,20.25,21.75,23.25][c-3007],1,15e4);if(c>=4093&&c<=4096)return tm([9,10,11.75,15][c-4093],.99998,[2e5,4e5,6e5,8e5][c-4093],-5e6);
+  if(c>=2196&&c<=2198)return tm([9.5,12,15][c-2196],[.99995,.99994,1][c-2196],[2e5,5e5,9e5][c-2196]);if(c>=5105&&c<=5130)return tm(c-5100+.5,1,1e5,1e6);return null}
+function bgPrj(s){ // the text of a .prj file
+  const m=[...s.matchAll(/AUTHORITY\["EPSG",\s*"?(\d+)"?\]/gi)].pop(),e=m&&/^\s*(PROJCS|GEOGCS)/i.test(s)&&bgEpsg(m[1]);if(e)return e;
+  if(/^\s*(GEOGCS|GEOGCRS)/i.test(s))return {ll:1,odd:!BG_DAT.test(s)};if(/Mercator_Auxiliary_Sphere|Popular_Visualisation/i.test(s))return {merc:1};
+  if(/PROJECTION\["(Transverse_Mercator|Gauss_Kruger)"\]/i.test(s)){const p=n=>{const q=new RegExp('PARAMETER\\["'+n+'",\\s*([-\\d.eE+]+)','i').exec(s);return q?+q[1]:0},u=[...s.matchAll(/UNIT\["([^"]+)",\s*([\d.eE+-]+)/gi)].pop();if(u&&Math.abs(+u[2]-1)>1e-6||p('latitude_of_origin'))return null;
+    return {l0:p('central_meridian'),k:p('scale_factor')||1,fe:p('false_easting'),fn:p('false_northing'),odd:!BG_DAT.test(s)}}return null}
+const BG_DAT=/WGS|ETRS|GRS|North_American(_Datum)?_1983|NAD_?1?9?83|SWEREF|EUREF|GDA|RGF|NZGD_?2000|JGD/i;
+function bgLL(c,x,y){if(c.ll)return [y,x];if(c.merc)return [Math.atan(Math.sinh(y/6378137))*180/Math.PI,x/6378137*180/Math.PI];const q=utmToGeo((x-c.fe)/c.k*.9996+5e5,(y-c.fn)/c.k*.9996,(c.l0+183)/6,false);return [q.lat,q.lng]}
+function bgEN(c,la,lo){if(c.ll)return [lo,la];if(c.merc)return [lo*Math.PI/180*6378137,Math.asinh(Math.tan(la*Math.PI/180))*6378137];const [e,n]=nwUtm(la,lo,(c.l0+183)/6);return [(e-5e5)/.9996*c.k+c.fe,(n-(la<0?1e7:0))/.9996*c.k+c.fn]}
+// projected place -> map units of the open map, or null. crs null: the file does not say, then it is taken to be the map's own
+function bgToMap(crs){
+  const G=mtGeo();if(!G.g)return null;const g=mapGeo(),M=bgEpsg(g.code)||(G.z?null:bgEpsg(25832)),c=Math.cos(G.a),s=Math.sin(G.a),put=(E,N)=>{E-=G.E;N-=G.N;return [(c*E-s*N)/G.k,(s*E+c*N)/G.k]};
+  if(!crs)return put;if(!M||M.ll)return null;if(!crs.ll&&!crs.merc&&['l0','k','fe','fn'].every(k=>Math.abs(crs[k]-M[k])<1e-6))return put;
+  return (x,y)=>{const q=bgLL(crs,x,y);return put(...bgEN(M,q[0],q[1]))}}
+// ---- lines from any source: raw objects {l,t,p:[[x,y,x,y..]]} in their own coordinates, y up ----
+function bgPack(name,R,o={}){
+  if(!R.O.length)bgNo('there are no lines, areas or points in it');
+  const box=P=>{let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;for(const q of P)for(const r of q.p)for(let i=0;i<r.length;i+=2){const x=r[i],y=r[i+1];if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y}return [a,b,c,d]};
+  let O=R.O.map(q=>({...q,p:q.p.filter(r=>r.length&&r.every(isFinite))})).filter(q=>q.p.length);if(!O.length)bgNo('there are no lines, areas or points in it');
+  // a few lost points far away would make the drawing a dot: they are left out
+  {const C=O.map(q=>[q.p[0][0],q.p[0][1]]),md=k=>{const v=C.map(c=>c[k]).sort((a,b)=>a-b);return [v[v.length>>1],v[Math.floor(v.length*.02)],v[Math.floor(v.length*.98)]]};if(O.length>50){const X=md(0),Y=md(1),s=Math.max(X[2]-X[1],Y[2]-Y[1])*20||Infinity,keep=O.map(q=>q.p.every(r=>{for(let i=0;i<r.length;i+=2)if(Math.abs(r[i]-X[0])>s||Math.abs(r[i+1]-Y[0])>s)return false;return true}));if(R.F)for(const f of R.F)f.i=f.i.filter((x,i)=>keep[i]);O=O.filter((q,i)=>keep[i])}}
+  const raw=box(O),B=o.f?(()=>{for(const q of O)q.p=q.p.map(r=>{const n=new Array(r.length);for(let i=0;i<r.length;i+=2){const z=o.f(r[i],r[i+1]);n[i]=z[0];n[i+1]=z[1]}return n});return box(O)})():raw,w=Math.max(B[2]-B[0],(B[3]-B[1])*1e-3,1e-6),h=Math.max(B[3]-B[1],w*1e-3);
+  const n=O.reduce((s,q)=>s+q.p.reduce((a,r)=>a+r.length/2,0),0);if(n>3e6)bgNo('it has '+Math.round(n/1e6)+' million points, which is too much. Cut out the part you need first');
+  for(const q of O)q.p=q.p.map(r=>{const v=new Float32Array(r.length);for(let i=0;i<r.length;i+=2){v[i]=r[i]-B[0];v[i+1]=B[3]-r[i+1]}return v});
+  const T=(R.T||[]).filter(t=>t.tx&&(o.f||t.x>=B[0]-w&&t.x<=B[2]+w&&t.y>=B[1]-h&&t.y<=B[3]+h)).slice(0,4000).map(t=>o.f?null:({...t,x:t.x-B[0],y:B[3]-t.y})).filter(Boolean);
+  return {name,w,h,v:{L:R.L,O,T,...(R.F&&R.F.length?{F:R.F}:{})},box:raw,at:[B[0],B[3]],n}}
+const BG_COL=['#1f5fbf','#c0392b','#2e7d32','#8e44ad','#b9770e','#00838f','#ad1457','#5d4037','#455a64','#558b2f'];
+// open lines that meet end to end, two and two, become one line; a line that comes back to its start is closed
+function bgChain(L,tol){
+  const K=(x,y)=>Math.round(x/tol)+','+Math.round(y/tol),E=new Map(),out=[],open=[];const seen=new Set();
+  for(const r of L){const n=r.length;if(n<4)continue;const a=K(r[0],r[1]),b=K(r[n-2],r[n-1]);if(a===b&&n>4){out.push(r);continue}if(a===b)continue;if(n===4){const k=a<b?a+'|'+b:b+'|'+a;if(seen.has(k))continue;seen.add(k)}const i=open.length;open.push({r,a,b,u:false});for(const k of [a,b]){const q=E.get(k);if(q)q.push(i);else E.set(k,[i])}}
+  for(const s of open){if(s.u)continue;s.u=true;let r=[...s.r];for(let side=0;side<2;side++){let k=side?s.a:s.b;for(;;){const q=E.get(k);if(q.length!==2)break;const o=open[q[0]].u?open[q[1]]:open[q[0]];if(o.u)break;o.u=true;let z=[...o.r];if(o.a!==k){const v=[];for(let i=z.length-2;i>=0;i-=2)v.push(z[i],z[i+1]);z=v;k=o.a}else k=o.b;for(let i=2;i<z.length;i++)r.push(z[i])}
+      if(!side){const v=[];for(let i=r.length-2;i>=0;i-=2)v.push(r[i],r[i+1]);r=v}}out.push(r)}
+  return out}
+const bgShut=(r,tol)=>r.length>=8&&Math.hypot(r[0]-r[r.length-2],r[1]-r[r.length-1])<=(tol||1e-9);
+// ---- DXF ----
+const BG_UNIT={1:.0254,2:.3048,3:1609.344,4:.001,5:.01,6:1,7:1000,8:2.54e-8,10:.9144,13:1e-6,14:.1,15:10,16:100,21:.3048006096};
+function bgAci(c){c=Math.abs(c);const B=['#000000','#d40000','#a08a00','#008a00','#008a8a','#0000d4','#b000b0','#222222','#777777','#999999'];if(c<10)return B[c]||'#222222';if(c>=250)return '#'+(40+(c-250)*22).toString(16).padStart(2,'0').repeat(3);const h=(Math.floor(c/10)-1)*15;return 'hsl('+h+' 80% '+[38,55,32,50,26,45,20,38,15,30][c%10]+'%)'}
+function bgDxf(txt,name){
+  const N=txt.length;let p=0;const line=()=>{let e=txt.indexOf('\n',p);if(e<0)e=N;const s=txt.slice(p,e);p=e+1;return s.endsWith('\r')?s.slice(0,-1):s};
+  let c=0,v='';const next=()=>{if(p>=N)return false;c=parseInt(line());v=line();return c===c||p<N};
+  const ent=()=>{const E={k:v.trim(),g:[]};while(next()&&c!==0)E.g.push([c,v]);return E}; // one record: all codes until the next 0
+  const H={},LY=new Map(),BL=new Map(),EN=[];let sec='';next();
+  while(p<N){
+    if(c!==0){if(!next())break;continue}const k=v.trim();
+    if(k==='SECTION'){next();sec=v.trim();if(sec==='HEADER'){let n='';while(next()&&c!==0){if(c===9)n=v.trim();else if(n&&!(n in H))H[n]=v.trim()}}else next();continue}
+    if(k==='ENDSEC'||k==='TABLE'||k==='ENDTAB'){next();continue}if(k==='EOF')break;
+    if(sec==='TABLES'&&k==='LAYER'){const e=ent(),q=x=>{const z=e.g.find(a=>a[0]===x);return z&&z[1].trim()},col=+q(62)||7;LY.set(q(2)||'0',{c:bgAci(col),on:col>=0&&!(+q(70)&1)});continue}
+    if(sec==='BLOCKS'&&k==='BLOCK'){const e=ent(),q=x=>{const z=e.g.find(a=>a[0]===x);return z&&z[1].trim()},B={x:+q(10)||0,y:+q(20)||0,e:[]};BL.set(q(2)||'',B);while(p<N&&!(c===0&&v.trim()==='ENDBLK')){if(c!==0){next();continue}B.e.push(ent())}next();continue}
+    if(sec==='ENTITIES'){EN.push(ent());continue}next()}
+  const R={L:[],O:[],T:[]},li=new Map(),lay=n=>{if(!li.has(n)){const d=LY.get(n)||{c:'#222222',on:true};li.set(n,R.L.length);R.L.push({n:n,c:d.c,on:d.on})}return li.get(n)};let count=0,skip=new Map();
+  const wire=[]; // open pieces per layer, joined afterwards
+  const bulge=(a,b,u,o)=>{if(!u){o.push(b[0],b[1]);return}const t=4*Math.atan(u),dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);if(!d)return;const r=d/2/Math.sin(t/2),m=r*Math.cos(t/2),cx=(a[0]+b[0])/2-dy/d*m,cy=(a[1]+b[1])/2+dx/d*m,s=Math.atan2(a[1]-cy,a[0]-cx),n=Math.max(2,Math.ceil(Math.abs(t)/.15));for(let i=1;i<=n;i++){const q=s+t*i/n;o.push(cx+Math.abs(r)*Math.cos(q),cy+Math.abs(r)*Math.sin(q))}};
+  const arc=(x,y,rx,ry,rot,a,b)=>{while(b<=a+1e-9)b+=2*Math.PI;const n=Math.max(3,Math.ceil((b-a)/.13)),o=[],C=Math.cos(rot),S=Math.sin(rot);for(let i=0;i<=n;i++){const t=a+(b-a)*i/n,u=rx*Math.cos(t),w=ry*Math.sin(t);o.push(x+C*u-S*w,y+S*u+C*w)}return o};
+  const nurbs=(deg,K,P,Wt)=>{const n=P.length;if(n<2)return [];if(K.length!==n+deg+1)return P.flat();const o=[],a=K[deg],b=K[n],m=Math.min(400,Math.max(8,n*6));for(let i=0;i<=m;i++){const t=i===m?b-(b-a)*1e-9:a+(b-a)*i/m;let s=deg;while(s<n-1&&K[s+1]<=t)s++;const d=[];for(let j=0;j<=deg;j++){const q=P[s-deg+j],w=Wt[s-deg+j]||1;d.push([q[0]*w,q[1]*w,w])}for(let r=1;r<=deg;r++)for(let j=deg;j>=r;j--){const l=K[j+1+s-r]-K[j+s-deg],f=l?(t-K[j+s-deg])/l:0;for(let z=0;z<3;z++)d[j][z]=d[j-1][z]*(1-f)+d[j][z]*f}o.push(d[deg][0]/d[deg][2],d[deg][1]/d[deg][2])}return o};
+  const xy=(g,a)=>{const o=[];for(const [k,q] of g)if(k===a)o.push([+q,0]);else if(k===a+10&&o.length)o[o.length-1][1]=+q;return o};
+  const draw=(E,M,lp,dep)=>{for(let i=0;i<E.length;i++){const e=E[i],g=e.g,q=(x,d)=>{const z=g.find(a=>a[0]===x);return z?+z[1]:d},s=x=>{const z=g.find(a=>a[0]===x);return z?z[1]:''};if(q(67,0)===1||q(60,0)===1)continue;if(++count>8e5)bgNo('it has too many lines. Save only the layers you need');
+      const ln=s(8).trim()||'0',l=lay(ln==='0'&&lp?lp:ln),mir=q(230,1)<0&&!/^(LINE|POINT|SPLINE|ELLIPSE|MTEXT|3DFACE)$/.test(e.k),put=o=>{const r=new Array(o.length);for(let j=0;j<o.length;j+=2){const x=mir?-o[j]:o[j],y=o[j+1];r[j]=M[0]*x+M[2]*y+M[4];r[j+1]=M[1]*x+M[3]*y+M[5]}return r},ln2=o=>{if(o.length>=4)(wire[l]=wire[l]||[]).push(put(o))};
+      switch(e.k){
+        case 'LINE':ln2([q(10,0),q(20,0),q(11,0),q(21,0)]);break;
+        case 'LWPOLYLINE':{const P=[];for(const [k,z] of g)if(k===10)P.push([+z,0,0]);else if(k===20&&P.length)P[P.length-1][1]=+z;else if(k===42&&P.length)P[P.length-1][2]=+z;if(P.length<2)break;const z=q(70,0)&1,o=[P[0][0],P[0][1]];for(let j=1;j<P.length+(z?1:0);j++)bulge(P[j-1],P[j%P.length],P[j-1][2],o);ln2(o);break}
+        case 'POLYLINE':{const f=q(70,0),P=[];while(i+1<E.length&&E[i+1].k==='VERTEX'){const w=E[++i].g,z=x=>{const t=w.find(a=>a[0]===x);return t?+t[1]:0};if(!(z(70)&16))P.push([z(10),z(20),z(42)])}if(f&(16|64)||P.length<2)break;const o=[P[0][0],P[0][1]];for(let j=1;j<P.length+(f&1);j++)bulge(P[j-1],P[j%P.length],P[j-1][2],o);ln2(o);break}
+        case 'ARC':{const d=Math.PI/180;ln2(arc(q(10,0),q(20,0),q(40,0),q(40,0),0,q(50,0)*d,q(51,360)*d));break}
+        case 'CIRCLE':ln2(arc(q(10,0),q(20,0),q(40,0),q(40,0),0,0,2*Math.PI));break;
+        case 'ELLIPSE':{const x=q(11,1),y=q(21,0),a=Math.hypot(x,y);let t0=q(41,0),t1=q(42,2*Math.PI);if(q(230,1)<0){const t=t0;t0=-t1;t1=-t}ln2(arc(q(10,0),q(20,0),a,a*q(40,1),Math.atan2(y,x),t0,t1));break}
+        case 'SPLINE':{const K=g.filter(a=>a[0]===40).map(a=>+a[1]),W=g.filter(a=>a[0]===41).map(a=>+a[1]),P=xy(g,10),F=xy(g,11);ln2(P.length?nurbs(q(71,3),K,P,W):F.flat());break}
+        case 'SOLID':case 'TRACE':case '3DFACE':{const P=[10,11,12,13].filter(k=>g.some(a=>a[0]===k)).map(k=>[q(k,0),q(k+10,0)]),T=e.k==='3DFACE'?P:[P[0],P[1],P[3],P[2]].filter(Boolean);if(T.length>2)R.O.push({l,t:3,p:[put([...T.flat(),...T[0]])]});break}
+        case 'POINT':R.O.push({l,t:1,p:[put([q(10,0),q(20,0)])]});break;
+        case 'HATCH':{const r=bgHatch(g,bulge,arc,nurbs);if(r.length)R.O.push({l,t:3,p:r.map(put)});break}
+        case 'TEXT':case 'MTEXT':{let t=g.filter(a=>a[0]===3).map(a=>a[1]).join('')+s(1);if(e.k==='MTEXT')t=t.replace(/\\P/g,' ').replace(/\\[A-Za-z][^;\\{}]*;/g,'').replace(/[{}]/g,'').replace(/\\~/g,' ');t=t.replace(/%%[cC]/g,'Ø').replace(/%%[dD]/g,'°').replace(/%%[a-zA-Z]/g,'').replace(/\\U\+([0-9A-F]{4})/gi,(m,h)=>String.fromCharCode(parseInt(h,16))).trim();if(!t)break;const o=put([q(10,0),q(20,0)]);R.T.push({l,x:o[0],y:o[1],h:q(40,1)*Math.hypot(M[0],M[1]),tx:t.slice(0,60),a:e.k==='MTEXT'&&g.some(a=>a[0]===11)?Math.atan2(q(21,0),q(11,1)):q(50,0)*Math.PI/180});break}
+        case 'INSERT':{const B=BL.get(s(2).trim());if(!B||dep>9)break;const sx=q(41,1),sy=q(42,1),a=q(50,0)*Math.PI/180,C=Math.cos(a),S=Math.sin(a),nc=Math.min(200,Math.max(1,q(70,1))),nr=Math.min(200,Math.max(1,q(71,1)));
+          for(let u=0;u<nc;u++)for(let w=0;w<nr;w++){const dx=u*q(44,0),dy=w*q(45,0),tx=q(10,0)+C*dx-S*dy,ty=q(20,0)+S*dx+C*dy;let A=[C*sx,S*sx,-S*sy,C*sy,0,0];A[4]=tx-(A[0]*B.x+A[2]*B.y);A[5]=ty-(A[1]*B.x+A[3]*B.y);if(mir)A=[-A[0],A[1],-A[2],A[3],-A[4],A[5]];
+            draw(B.e,[M[0]*A[0]+M[2]*A[1],M[1]*A[0]+M[3]*A[1],M[0]*A[2]+M[2]*A[3],M[1]*A[2]+M[3]*A[3],M[0]*A[4]+M[2]*A[5]+M[4],M[1]*A[4]+M[3]*A[5]+M[5]],R.L[l].n,dep+1)}break}
+        case 'SEQEND':case 'ATTRIB':case 'ATTDEF':case 'VIEWPORT':case 'VERTEX':case 'DIMENSION':case 'LEADER':case 'MULTILEADER':case 'WIPEOUT':break;
+        default:skip.set(e.k,(skip.get(e.k)||0)+1)}}};
+  draw(EN,[1,0,0,1,0,0],'',0);
+  let a=Infinity,b=-Infinity;for(const L of wire)for(const r of L||[])for(let i=0;i<r.length;i+=2){if(r[i]<a)a=r[i];if(r[i]>b)b=r[i]}const tol=Math.max((b-a)*1e-6,1e-9)||1e-6;
+  wire.forEach((L,l)=>{for(const r of bgChain(L,tol))R.O.push({l,t:2,p:[r]})});
+  const o=bgPack(name,R),us=BG_UNIT[+H.$INSUNITS];o.dxf=1;o.su=us||0;const m=Math.max(o.w,o.h);o.guess=us||(m>3000?.001:m>400?.01:1);o.crs=null;o.own=true;o.skip=[...skip].map(q=>q[1]+' '+q[0]).slice(0,4);return o}
+function bgHatch(g,bulge,arc,nurbs){
+  const out=[];let i=g.findIndex(a=>a[0]===91);if(i<0)return out;let n=+g[i++][1];const D=Math.PI/180,rd=k=>{while(i<g.length&&g[i][0]!==k)i++;return i<g.length?+g[i++][1]:0};
+  while(n-->0&&i<g.length){const fl=rd(92),o=[];
+    if(fl&2){const hb=rd(72),z=rd(73),m=rd(93),P=[];for(let j=0;j<m;j++){const x=rd(10),y=rd(20);let b=0;if(hb&&g[i]&&g[i][0]===42)b=rd(42);P.push([x,y,b])}if(P.length>1){o.push(P[0][0],P[0][1]);for(let j=1;j<=P.length;j++)bulge(P[j-1],P[j%P.length],P[j-1][2],o)}}
+    else{let m=rd(93);while(m-->0&&i<g.length){const t=rd(72);let e=[];if(t===1){const x=rd(10),y=rd(20),u=rd(11),v=rd(21);e=[x,y,u,v]}
+        else if(t===2){const x=rd(10),y=rd(20),r=rd(40),a=rd(50),b=rd(51),cc=rd(73);e=cc?arc(x,y,r,r,0,a*D,b*D):bgRev(arc(x,y,r,r,0,-b*D,-a*D))}
+        else if(t===3){const x=rd(10),y=rd(20),u=rd(11),v=rd(21),q=rd(40),a=rd(50),b=rd(51),cc=rd(73),r=Math.hypot(u,v);e=cc?arc(x,y,r,r*q,Math.atan2(v,u),a*D,b*D):bgRev(arc(x,y,r,r*q,Math.atan2(v,u),-b*D,-a*D))}
+        else if(t===4){const deg=rd(94),ra=rd(73);rd(74);const nk=rd(95),np=rd(96),K=[],P=[],W=[];for(let j=0;j<nk;j++)K.push(rd(40));for(let j=0;j<np;j++){P.push([rd(10),rd(20)]);if(ra)W.push(rd(42))}e=nurbs(deg,K,P,W)}else break;
+        if(o.length&&e.length&&Math.hypot(o[o.length-2]-e[0],o[o.length-1]-e[1])>Math.hypot(o[o.length-2]-e[e.length-2],o[o.length-1]-e[e.length-1]))e=bgRev(e);o.push(...e)}}
+    if(o.length>=6){if(!bgShut(o))o.push(o[0],o[1]);out.push(o)}}
+  return out}
+const bgRev=r=>{const o=[];for(let i=r.length-2;i>=0;i-=2)o.push(r[i],r[i+1]);return o};
+// ---- SHP with its table, GeoJSON, KML and GPX ----
+function bgFields(rows,names){const F=[];for(const n of names){const v=[],at=new Map(),i=[];for(const r of rows){let q=r[n];q=q===undefined||q===null?'':String(q).trim().slice(0,60);if(!at.has(q)){if(v.length>=60)break;at.set(q,v.length);v.push(q)}i.push(at.get(q))}if(i.length===rows.length&&v.length>1)F.push({n,v,i})}return F}
+function bgGroup(V,n){ // the layers are the values of one field ('' = all in one)
+  const f=(V.F||[]).find(q=>q.n===n);V.by=f?n:'';V.L=f?f.v.map((v,i)=>({n:v||'(empty)',c:BG_COL[i%10],on:true})):[{n:'All',c:BG_COL[0],on:true}];V.O.forEach((o,i)=>o.l=f?f.i[i]:0)}
+const bgField=F=>{const G=F.filter(f=>f.v.length<=40),q=G.find(f=>/^(layer|lag|type|objekttype|feattype|featuretyp|fclass|class|klasse|kategori|category|kode|code|anvendelse|highway|navn|name)$/i.test(f.n))||G.find(f=>/type|class|klasse|kateg|layer/i.test(f.n));return q?q.n:''};
+async function bgShp(b,x,name){
+  const V=new DataView(b.buffer,b.byteOffset,b.length),O=[],keep=[];let p=100,rec=0;
+  while(p+12<=b.length){const n=V.getInt32(p+4)*2,q=p+8;p=q+n;const i=rec++;if(n<4||q+4>b.length)continue;const t=V.getInt32(q,true)%10;const D=o=>V.getFloat64(o,true);
+    if(t===1){O.push({l:0,t:1,p:[[D(q+4),D(q+12)]]});keep.push(i)}
+    else if(t===8){const m=V.getInt32(q+36,true);for(let j=0;j<m;j++){O.push({l:0,t:1,p:[[D(q+40+16*j),D(q+48+16*j)]]});keep.push(i)}}
+    else if(t===3||t===5){const np=V.getInt32(q+36,true),m=V.getInt32(q+40,true),P=[];for(let k=0;k<np;k++){const a=V.getInt32(q+44+4*k,true),e=k+1<np?V.getInt32(q+48+4*k,true):m,r=[];for(let j=a;j<e;j++){const o=q+44+4*np+16*j;r.push(D(o),D(o+8))}if(r.length>=4)P.push(r)}if(P.length){O.push({l:0,t:t===5?3:2,p:P});keep.push(i)}}}
+  let F=[];if(x.dbf)try{const d=new Uint8Array(await x.dbf.arrayBuffer()),n=u32(d,4),h=u16(d,8),w=u16(d,10),C=[];let enc='utf-8';if(x.cpg){const c=(await x.cpg.text()).trim();if(/1252|8859-?1|ansi|latin/i.test(c))enc='windows-1252'}let o=1;for(let a=32;a+32<=h&&d[a]!==13;a+=32){let nm='';for(let k=0;k<11&&d[a+k];k++)nm+=String.fromCharCode(d[a+k]);C.push({n:nm,o,l:d[a+16]});o+=d[a+16]}
+    const rows=keep.map(i=>{const r={};if(i<n){const s=h+i*w;for(const c of C){const z=d.subarray(s+c.o,s+c.o+c.l);let t;try{t=new TextDecoder(enc,{fatal:true}).decode(z)}catch(e){t=new TextDecoder('windows-1252').decode(z)}r[c.n]=t}}return r});F=bgFields(rows,C.map(c=>c.n))}catch(e){console.warn(e)}
+  const crs=x.prj?bgPrj(await x.prj.text()):undefined;return bgPlace(name,O,F,crs)}
+// what has coordinates: lies where it belongs when the map has coordinates too
+function bgPlace(name,O,F,crs){
+  let nx=0;for(const o of O.slice(0,200))if(Math.abs(o.p[0][0])>180||Math.abs(o.p[0][1])>90)nx++;if(crs===undefined&&!nx)crs={ll:1};const known=!!crs,V={O,F};bgGroup(V,bgField(F));
+  const M=MD&&(crs||crs===undefined)&&bgToMap(crs||null);if(M){const O2=O.map(o=>({...o})),r=bgPack(name,{O:O2,L:V.L,F:F.map(f=>({...f}))},{f:M});if(known||bgNear(r)){r.v.by=V.by;r.crs=crs;r.geo=1;return r}}
+  // no place on this map: metres, turned by hand
+  if(known&&(crs.ll||crs.merc)){const q=O[0].p[0],c=bgLL(crs,q[0],q[1]),T={l0:c[1],k:1,fe:0,fn:0};const f=(x,y)=>{const z=bgLL(crs,x,y);return bgEN(T,z[0],z[1])};let a=Infinity,b=Infinity,e=-Infinity,d=-Infinity;for(const o of O)for(const r of o.p)for(let i=0;i<r.length;i+=2){a=Math.min(a,r[i]);e=Math.max(e,r[i]);b=Math.min(b,r[i+1]);d=Math.max(d,r[i+1])}const r=bgPack(name,{O,L:V.L,F},{f});r.v.by=V.by;r.box=[a,b,e,d];r.crs=crs;r.su=1;return r}
+  const r=bgPack(name,{O,L:V.L,F});r.v.by=V.by;r.crs=crs||null;r.su=1;return r}
+const bgNear=r=>{const x=r.at[0],y=r.at[1],E=mapExt(),d=5000/AN_k();return x+r.w>E.x0-d&&x<E.x1+d&&y>E.y0-d&&y-r.h<E.y1+d};
+function bgGeoJson(J,name){
+  const O=[],rows=[],add=(g,pr)=>{if(!g)return;const P=c=>c.flatMap(q=>[+q[0],+q[1]]),put=(t,p)=>{O.push({l:0,t,p});rows.push(pr||{})},c=g.coordinates;({Point:()=>put(1,[P([c])]),MultiPoint:()=>c.forEach(q=>put(1,[P([q])])),LineString:()=>put(2,[P(c)]),MultiLineString:()=>put(2,c.map(P)),Polygon:()=>put(3,c.map(P)),MultiPolygon:()=>c.forEach(q=>put(3,q.map(P))),GeometryCollection:()=>(g.geometries||[]).forEach(q=>add(q,pr))}[g.type]||(()=>{}))()};
+  if(J.type==='FeatureCollection')(J.features||[]).forEach(f=>add(f.geometry,f.properties));else if(J.type==='Feature')add(J.geometry,J.properties);else add(J);if(!O.length)bgNo('there is nothing in it to draw from');
+  const m=/(\d{4,6})\s*$/.exec(J.crs&&J.crs.properties&&J.crs.properties.name||''),crs=m?bgEpsg(m[1]):undefined;return bgPlace(name,O,bgFields(rows,[...new Set(rows.slice(0,500).flatMap(Object.keys))].slice(0,60)),crs)}
+function bgKml(t,name){
+  const X=new DOMParser().parseFromString(t,'application/xml');if(X.getElementsByTagName('parsererror').length)bgNo('the file is damaged');const all=(e,n)=>[...e.getElementsByTagNameNS('*',n)],O=[],rows=[],put=(k,p,nm,ty)=>{O.push({l:0,t:k,p});rows.push({name:nm,type:ty})},nm=e=>{const q=[...e.children].find(c=>c.localName==='name');return q?q.textContent.trim():''},co=e=>e.textContent.trim().split(/\s+/).flatMap(s=>s.split(',').slice(0,2).map(Number));
+  if(all(X,'gpx').length){const P=L=>L.flatMap(q=>[+q.getAttribute('lon'),+q.getAttribute('lat')]);for(const e of all(X,'trk'))for(const s of all(e,'trkseg')){const r=P(all(s,'trkpt'));if(r.length>3)put(2,[r],nm(e),'track')}for(const e of all(X,'rte')){const r=P(all(e,'rtept'));if(r.length>3)put(2,[r],nm(e),'route')}for(const e of all(X,'wpt'))put(1,[P([e])],nm(e),'waypoint')}
+  else for(const e of all(X,'Placemark')){const n=nm(e),up=e.parentElement?nm(e.parentElement):'';for(const g of all(e,'Point'))for(const c of all(g,'coordinates'))put(1,[co(c)],n,up);for(const g of all(e,'LineString'))for(const c of all(g,'coordinates'))put(2,[co(c)],n,up);for(const g of all(e,'Polygon'))put(3,all(g,'coordinates').map(co),n,up)}
+  if(!O.length)bgNo('there is nothing in it to draw from');return bgPlace(name,O,bgFields(rows,['type','name']),{ll:1})}
+// ---- pictures ----
+const BG_MAX=16e6; // dots: more than this is made smaller, or a phone runs out of memory
+async function bgPic(f,b,g,name,svg,quick){
+  let B=null,W=0,Hh=0;
+  if(svg){const u=URL.createObjectURL(new Blob([b],{type:'image/svg+xml'}));try{const i=new Image();await new Promise((a,r)=>{i.onload=a;i.onerror=()=>r(new Error('this .svg cannot be read'));i.src=u});let w=i.naturalWidth||1000,h=i.naturalHeight||1000;const k=4000/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k);const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(i,0,0,w,h);B=await canBlob(c,'image/png');W=w;Hh=h}finally{URL.revokeObjectURL(u)}}
+  else{let q;try{q=await createImageBitmap(f)}catch(e){bgNo(/\.(heic|heif)$/i.test(f.name)?'this browser cannot read .heic photos. Save it as JPG first':'this kind of picture cannot be read here. Use JPG, PNG or PDF')}W=q.width;Hh=q.height;
+    if(W*Hh>BG_MAX&&!quick){const k=Math.sqrt(BG_MAX/W/Hh),c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(Hh*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(q,0,0,c.width,c.height);B=await canBlob(c,/^\x89PNG/.test(String.fromCharCode(...b.subarray(0,4)))?'image/png':'image/jpeg',.92)}else B=new Blob([b],{type:f.type||(b[0]===0xFF?'image/jpeg':b[0]===0x89?'image/png':'')});q.close()}
+  return bgWorld({name,w:W,h:Hh,blob:B},g,W,Hh)}
+// A picture with a place: T = [A,D,B,E,C,F] as in a world file, for the middle of the first dot
+async function bgWorld(r,g,W,Hh,T,crs){
+  if(!T&&g.x.wld){const v=(await g.x.wld.text()).trim().split(/\s+/).map(s=>+s.replace(',','.'));if(v.length>=6&&v.every(isFinite))T=v}if(!T)return r;if(crs===undefined&&g.x.prj)crs=bgPrj(await g.x.prj.text());
+  const at=(u,v)=>[T[0]*(u-.5)+T[2]*(v-.5)+T[4],T[1]*(u-.5)+T[3]*(v-.5)+T[5]],P=[at(0,0),at(W,0),at(0,Hh),at(W,Hh)],X=P.map(p=>p[0]),Y=P.map(p=>p[1]);r.box=[Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y)];if(crs===undefined&&X.every(x=>Math.abs(x)<=180)&&Y.every(y=>Math.abs(y)<=90))crs={ll:1};r.crs=crs||null;
+  const known=!!crs,M=MD&&crs!==null&&bgToMap(crs||null);if(M){const [a,b,c]=P.map(p=>M(p[0],p[1]));const m=[a[0],a[1],b[0]-a[0],b[1]-a[1],c[0]-a[0],c[1]-a[1]],k=Math.hypot(m[2],m[3])/W;const q={at:[Math.min(a[0],c[0]),Math.max(a[1],b[1])],w:Math.hypot(m[2],m[3]),h:Math.hypot(m[4],m[5])};if(known||bgNear(q)){r.m=m;r.geo=1;return r}}
+  if(!crs||!(crs.ll||crs.merc))r.su=Math.hypot(T[0],T[1]);else if(crs.ll)r.su=Math.hypot(T[2],T[3])*111320;else r.su=Math.hypot(T[0],T[1])*Math.cos(bgLL(crs,r.box[0],r.box[1])[0]*Math.PI/180);return r}
+const bgLib=n=>import(new URL('lib/'+n,document.baseURI).href).catch(e=>{console.error(e);bgNo('the part of RouteLab that reads this kind of file could not be loaded. Check the internet connection and try again')});
+async function bgTif(b,g,name,quick){
+  const U=(await bgLib('utif.mjs')).default,buf=b.buffer.slice(b.byteOffset,b.byteOffset+b.length),I=U.decode(buf);let d=I.reduce((a,q)=>(q.t256||[0])[0]*(q.t257||[0])[0]>(a?a.t256[0]*a.t257[0]:0)?q:a,null);if(!d)bgNo('there is no picture in this file');const W=d.t256[0],Hh=d.t257[0];
+  let T=null,crs;const S=d.t33550,P=d.t33922,M=d.t34264,K=d.t34735;let pt=false;if(K){let e=0,ll=false;for(let i=4;i+3<K.length;i+=4){if((K[i]===3072||K[i]===2048&&!e)&&K[i+1]===0&&K[i+3]!==32767)e=K[i+3];if(K[i]===1024&&K[i+3]===2)ll=true;if(K[i]===1025&&K[i+3]===2)pt=true}crs=ll?{ll:1}:e?bgEpsg(e):undefined}
+  const o=pt?0:.5;if(S&&P)T=[S[0],0,0,-S[1],P[3]+(o-P[0])*S[0],P[4]-(o-P[1])*S[1]];else if(M)T=[M[0],M[4],M[1],M[5],M[3]+o*(M[0]+M[1]),M[7]+o*(M[4]+M[5])];
+  const r={name,w:W,h:Hh};if(!quick){if(W*Hh>1.2e8)bgNo('the picture is too large ('+W+' × '+Hh+' dots). Cut out the part you need first');if((d.t258||[8])[0]>16||(d.t339||[1])[0]===3)bgNo('this .tif holds heights or measurements, not a picture. A height model is loaded under Settings in Routes');
+    U.decodeImage(buf,d);const A=U.toRGBA8(d);if(!A||A.length<4)bgNo('this kind of .tif cannot be read. Save it as JPG or PNG');let c=document.createElement('canvas');const k=Math.min(1,Math.sqrt(BG_MAX/W/Hh));c.width=Math.round(W*k);c.height=Math.round(Hh*k);
+    if(k===1)c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(A.buffer,A.byteOffset,4*W*Hh),W,Hh),0,0);else{const q=await createImageBitmap(new ImageData(new Uint8ClampedArray(A.buffer,A.byteOffset,4*W*Hh),W,Hh),{resizeWidth:c.width,resizeHeight:c.height,resizeQuality:'high'});c.getContext('2d').drawImage(q,0,0);q.close()}r.blob=await canBlob(c,(d.t258||[8])[0]===1?'image/png':'image/jpeg',.92);c.width=1;const dpi=(d.t282||[0])[0],un=(d.t296||[2])[0];if(dpi>=50&&dpi<=2400)r.mm=(un===3?10:25.4)/dpi}
+  return bgWorld(r,g,W,Hh,T,T?crs:undefined)}
+// ---- PDF: a picture of the page, and its lines when it was drawn by a program ----
+let bgPJ=null;
+async function bgPdfOpen(b){
+  if(!bgPJ){const L=await bgLib('pdf.min.mjs');globalThis.pdfjsWorker=await bgLib('pdf.worker.min.mjs');bgPJ=L}
+  try{return await bgPJ.getDocument({data:b.slice(),isEvalSupported:false,enableXfa:false,wasmUrl:new URL('lib/wasm/',document.baseURI).href,standardFontDataUrl:new URL('lib/fonts/',document.baseURI).href,verbosity:0}).promise}
+  catch(e){console.error(e);bgNo(e&&e.name==='PasswordException'?'the PDF is locked with a password':'the PDF could not be read')}}
+async function bgPdf(b,name){
+  const D=await bgPdfOpen(b);try{let P=[1];if(D.numPages>1){P=await bgPages(D,name);if(!P)return null}const out=[];
+    for(const n of P){$('msg').textContent=P.length>1?'Reading page '+n+'…':'Reading the file…';out.push(await bgPage(D,n,name+(D.numPages>1?' p. '+n:'')))}return out}finally{D.loadingTask.destroy().catch(()=>{})}}
+async function bgPage(D,n,name){
+  const pg=await D.getPage(n),V1=pg.getViewport({scale:1}),mmAll=[V1.width,V1.height].map(v=>v*25.4/72*(pg.userUnit||1)),k=Math.min(Math.sqrt(BG_MAX*.9/V1.width/V1.height),6500/Math.max(V1.width,V1.height),300/72*2),vp=pg.getViewport({scale:k}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+  await pg.render({canvas:c,viewport:vp,background:'#fff'}).promise;const r={name,w:c.width,h:c.height,mm:mmAll[0]/c.width};
+  try{const v=await bgPdfLines(D,pg,vp);if(v&&v.O.length>=8)r.v=v}catch(e){console.warn(e)}
+  r.blob=await canBlob(c,r.v?'image/png':'image/jpeg',.92);c.width=1;
+  try{const t=(await pg.getTextContent()).items.map(i=>i.str).join(' '),q=[...t.matchAll(/\b1\s*:\s*(\d{1,2}[ .]?000|\d{2,4})\b/g)].map(m=>+m[1].replace(/[ .]/,'')).filter(s=>[20,25,50,75,100,125,150,200,250,300,400,500,1000,2000,2500,4000,5000,10000].includes(s)),w={};for(const s of q)w[s]=(w[s]||0)+1;r.sc=+(Object.keys(w).sort((a,b)=>w[b]-w[a]||b-a)[0]||0)}catch(e){}
+  return r}
+async function bgPdfLines(D,pg,vp){
+  const Q=bgPJ.OPS,ol=await pg.getOperatorList(),oc=await D.getOptionalContentConfig().catch(()=>null),mul=(a,b)=>[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];
+  let S={m:vp.transform.slice(),w:1,s:'#000000',f:'#000000'},n=0;const st=[],mc=[],L=[],at=new Map(),O=[],wire=[],mm=25.4/72/vp.scale,col=a=>typeof a[0]==='string'?a[0]:'#'+[0,1,2].map(i=>Math.round(a[i]).toString(16).padStart(2,'0')).join('');
+  const lay=(c,w)=>{const g=mc.filter(Boolean).pop(),k=(g||'')+'|'+(g?'':c+'|'+w);if(!at.has(k)){if(L.length>=80)return L.length-1;at.set(k,L.length);L.push({n:g||(w?'Lines '+(w<.01?'thin':w+' mm'):'Filled'),c,on:true})}return at.get(k)};
+  for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
+    if(f===Q.save)st.push({...S});else if(f===Q.restore){if(st.length)S=st.pop()}else if(f===Q.transform)S.m=mul(S.m,a);
+    else if(f===Q.paintFormXObjectBegin){st.push({...S});if(a&&a[0])S.m=mul(S.m,a[0])}else if(f===Q.paintFormXObjectEnd){if(st.length)S=st.pop()}
+    else if(f===Q.setLineWidth)S.w=a[0];else if(f===Q.setStrokeRGBColor)S.s=col(a);else if(f===Q.setFillRGBColor)S.f=col(a);
+    else if(f===Q.beginMarkedContentProps){const g=a[0]==='OC'&&a[1]&&a[1].id&&oc&&oc.getGroup(a[1].id);mc.push(g?String(g.name):'')}else if(f===Q.beginMarkedContent)mc.push('');else if(f===Q.endMarkedContent)mc.pop();
+    else if(f===Q.constructPath&&a[1]&&a[1][0]){const op=a[0],stk=[Q.stroke,Q.closeStroke,Q.fillStroke,Q.eoFillStroke,Q.closeFillStroke,Q.closeEOFillStroke].includes(op),fil=[Q.fill,Q.eoFill,Q.fillStroke,Q.eoFillStroke,Q.closeFillStroke,Q.closeEOFillStroke].includes(op);if(!stk&&!fil)continue;
+      const d=a[1][0],m=S.m,X=(x,y)=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]],R=[];let r=null,z=[0,0];
+      for(let j=0;j<d.length;){const o=d[j++];if(o===0){z=X(d[j],d[j+1]);j+=2;r=[z[0],z[1]];R.push(r)}else if(o===1){z=X(d[j],d[j+1]);j+=2;if(r)r.push(z[0],z[1])}else if(o===2||o===3){const p=[z];const q=o===2?3:2;for(let e=0;e<q;e++){p.push(X(d[j],d[j+1]));j+=2}const N=Math.min(24,Math.max(2,Math.ceil(Math.hypot(p[q][0]-z[0],p[q][1]-z[1])/12)));if(r)for(let e=1;e<=N;e++){const t=e/N,u=1-t;const c=q===3?[u*u*u,3*u*u*t,3*u*t*t,t*t*t]:[u*u,2*u*t,t*t];r.push(p.reduce((s,v,b)=>s+v[0]*c[b],0),p.reduce((s,v,b)=>s+v[1]*c[b],0))}z=p[q]}else if(o===4){if(r&&r.length>2){r.push(r[0],r[1]);z=[r[0],r[1]];r=[z[0],z[1]];R.push(r)}}else break}
+      const G=R.filter(q=>q.length>=4);if(!G.length)continue;n+=G.reduce((s,q)=>s+q.length/2,0);if(n>1.5e6)return null;
+      if(fil&&/^#f[a-f0-9]f[a-f0-9]f[a-f0-9]$/i.test(S.f)&&!stk)continue; // white: covers something, draws nothing
+      if(fil)O.push({l:lay(S.f,0),t:3,p:G.map(q=>bgShut(q)?q:[...q,q[0],q[1]])});else{const w=Math.round(S.w*Math.sqrt(Math.abs(m[0]*m[3]-m[1]*m[2]))*mm*100)/100,l=lay(S.s,w);(wire[l]=wire[l]||[]).push(...G)}}}
+  wire.forEach((q,l)=>{for(const r of bgChain(q,.05))O.push({l,t:2,p:[r]})});for(const o of O)o.p=o.p.map(r=>Float32Array.from(r));return {L,O,T:[]}}
+// which pages: small pictures to tap
+function bgPages(D,name){return new Promise(res=>{
+  const m=$('mbox'),on=new Set([1]),N=Math.min(60,D.numPages);$('msg').classList.remove('on');m.innerHTML='<h3>Which pages?</h3><div class="note" style="padding:0 0 8px">For a building with several floors, choose the page of each floor. They are laid beside each other.</div><div class="bgp"></div><div class="rb" style="margin-top:10px"><button class="btn sec" id="bp_x" style="padding:10px 20px">Cancel</button><button class="btn" id="bp_ok" style="margin-left:auto;padding:10px 20px">Add</button></div>';$('modal').classList.add('on');const G=m.querySelector('.bgp');let stop=false;
+  const say=()=>{[...G.children].forEach((b,i)=>{b.classList.toggle('on',on.has(i+1));b.setAttribute('aria-pressed',on.has(i+1))});$('bp_ok').disabled=!on.size;$('bp_ok').textContent=on.size>1?'Add '+on.size+' pages':'Add'};
+  for(let i=1;i<=N;i++){const b=document.createElement('button');b.innerHTML='<canvas width="1" height="1"></canvas><span>'+i+'</span>';b.setAttribute('aria-label','Page '+i);b.onclick=()=>{if(!on.delete(i))on.add(i);say()};G.appendChild(b)}say();
+  (async()=>{for(let i=1;i<=N&&!stop;i++)try{const p=await D.getPage(i),v=p.getViewport({scale:1}),c=G.children[i-1].firstChild,q=p.getViewport({scale:260/Math.max(v.width,v.height)});c.width=q.width;c.height=q.height;await p.render({canvas:c,viewport:q,background:'#fff'}).promise}catch(e){break}})();
+  const end=v=>{stop=true;$('modal').classList.remove('on');if(v)$('msg').classList.add('on');res(v)};$('bp_x').onclick=()=>end(null);$('bp_ok').onclick=()=>end([...on].sort((a,b)=>a-b))})}
+// ---- where a background lies: its own units <-> map units. k: map units in one of its units ----
+const bgXY=s=>{const [x,y,ax,ay,bx,by]=s.m,w=s.w||1,h=s.h||1,D=ax*by-ay*bx;return {to:(u,v)=>[x+u/w*ax+v/h*bx,y+u/w*ay+v/h*by],back:(X,Y)=>{const p=X-x,q=Y-y;return [(p*by-q*bx)/D*w,(q*ax-p*ay)/D*h]},k:Math.sqrt(Math.abs(D)/w/h)}};
+const bgPut=(s,k,a,cx,cy)=>{const w=s.w*k,h=s.h*k,C=Math.cos(a),S=Math.sin(a);s.m=[cx-(w*C+h*S)/2,cy-(w*S-h*C)/2,w*C,w*S,h*S,-h*C]}; // k, turned a, middle at cx, cy
+const bgAng=s=>Math.atan2(s.m[3],s.m[2]),bgMid=s=>bgXY(s).to(s.w/2,s.h/2),bgAll=()=>mtScans.filter(s=>s.bg||!(s.sheet>0));
+const bgSizeT=s=>{const q=bgXY(s).k*AN_k(),f=v=>v>=10?Math.round(v):v.toFixed(1);return f(s.w*q)+' × '+f(s.h*q)+' m'};
+const bgCorners=s=>{const T=bgXY(s);return [[0,0],[s.w,0],[s.w,s.h],[0,s.h]].map(p=>T.to(p[0],p[1]))};
+const bgZoom=s=>fitPts(bgCorners(s).map(p=>[p[0],flipSum-p[1]]),Math.max(50,.04*Math.hypot(s.m[2],s.m[3])));
+const bgFail=(n,e)=>'“'+n+'” could not be used: '+(e&&e.message||e);
+async function bgAdd(files){
+  if(!MD)return;$('msg').textContent='Reading the file…';$('msg').classList.add('on');await new Promise(r=>setTimeout(r,30));const bad=[],got=[];const md=MD;
+  try{for(const g of bgSets(files))try{const r=await bgRead(g);if(r)for(const q of [].concat(r))got.push(bgMake(q))}catch(e){console.error(e);bad.push(bgFail(g.f.name,e))}}catch(e){bad.push(e.message)}
+  $('msg').classList.remove('on');$('msg').textContent='Reading map…';if(MD!==md)return;if(bad.length)toast(bad.join(' '),8000);if(!got.length)return;
+  // pages and drawings without a place stand side by side in the middle of the screen
+  const I=viewInsets(),px=mtPx(),F=got.filter(s=>!s.geo1),vw=(W-I.left)*px,vh=(H-I.top-I.bottom)*px,cx=view.x+I.left*px+vw/2,cy=flipSum-(view.y+I.top*px+vh/2);
+  const fit=Math.min(vw*.8/F.reduce((a,s)=>a+s.w*1.05,1e-9),...F.map(s=>vh*.75/s.h));let x=0;const K=F.map(s=>s.su1?s.su1/AN_k():fit),tot=F.reduce((a,s,i)=>a+s.w*K[i]*1.05,0);F.forEach((s,i)=>{bgPut(s,K[i],0,cx-tot/2+x+s.w*K[i]*.525,cy);x+=s.w*K[i]*1.05});
+  mtScans.push(...got);got.forEach(mtScanSave);mtPane='b';mtDrawScans();bgFitAll(got);mtRefresh();
+  const no=got.filter(s=>!s.ok);if(no.length){bgSize(no);return}
+  if(F.length){if(!bad.length)toast('The drawing’s own size was used: '+bgSizeT(F[0])+'. Now put it in the right place.',5000);bgStart(F[0],'move')}else if(!bad.length)toast((got.length>1?got.length+' files were':'It was')+' laid in the right place by '+(got.length>1?'their':'its')+' own coordinates.'+(got.some(s=>s.odd)?' The file uses an older reference system, so it can lie a few hundred metres off: check it.':''),5000)}
+function bgFitAll(L){const P=L.flatMap(bgCorners).map(p=>[p[0],flipSum-p[1]]),X=P.map(p=>p[0]),px=mtPx();if(Math.max(...X)-Math.min(...X)>W*px*.95||Math.max(...X)<view.x||Math.min(...X)>view.x+view.w||L.some(s=>s.geo1))fitPts(P,100)}
+function bgMake(q){
+  const s=bgNew(q.name,{w:q.w,h:q.h});if(q.blob)s.blob=q.blob;if(q.v)s.v=q.v;if(q.mm)s.mm=q.mm;s.look=q.blob?'pic':'vec';if(q.skip&&q.skip.length)s.skip=q.skip;if(q.crs&&q.crs.odd)s.odd=1;
+  if(q.geo){s.m=q.m||[q.at[0],q.at[1],q.w,0,0,-q.h];s.ok=true;s.geo1=1}
+  else{s.su1=q.su||(q.own?q.guess:0)||(q.mm&&q.sc?q.mm*q.sc/1000:0);s.ok=!!q.su;if(q.own&&!q.su)s.unit=q.guess;if(q.sc)s.sc=q.sc;s.m=[0,0,1,0,0,-1]}return s}
+// ---- its size on the ground ----
+function bgSize(L){
+  const s=L[0],m=$('mbox'),k=bgXY(s).k,old=mtScans.filter(q=>q.bg&&q.ok&&!L.includes(q)&&(!!q.mm===!!s.mm)).slice(-4),set=v=>{for(const q of L){const c=bgMid(q);bgPut(q,v(q),bgAng(q),c[0],c[1]);q.ok=true;mtScanSave(q)}if(L.length>1)bgRow(L);mtDrawScans()},shut=()=>$('modal').classList.remove('on');
+  m.innerHTML='<h3>How big is it?</h3><div class="note" style="padding:0 0 8px"></div>'+(s.mm?'<div class="fr"><span>Scale of the drawing</span><span style="white-space:nowrap">1: <input id="bs_s" type="number" min="1" inputmode="numeric" style="width:90px"></span></div>':'')+(s.unit?'<div class="fr"><span>One unit in the file is</span><select id="bs_u"><option value="0.001">1 mm</option><option value="0.01">1 cm</option><option value="1">1 m</option><option value="0.0254">1 inch</option><option value="0.3048">1 foot</option></select></div>':'')
+    +'<div class="note" id="bs_t" style="padding:6px 0"></div>'+(s.mm||s.unit?'<div class="rb"><button class="btn" id="bs_ok">Use this size</button></div><div class="note" style="padding:12px 0 6px">Or:</div>':'')+'<div class="rb" id="bs_b" style="flex-wrap:wrap"></div><div class="rb" style="margin-top:12px"><button class="btn sec" id="bs_x" style="margin-left:auto;padding:10px 20px">Later</button></div>';
+  m.querySelector('.note').textContent='“'+s.name+'”'+(L.length>1?' and '+(L.length-1)+' more':'')+(s.mm?'. The scale is usually printed on the drawing. It only holds for the paper size it was made for, so measure a door or a wall afterwards (M).':s.unit?'. The file does not say which unit it uses.':'. A picture does not say how large the place is.');
+  const B=(t,fn)=>{const b=document.createElement('button');b.className='chip';b.textContent=t;b.onclick=fn;$('bs_b').appendChild(b)};
+  if(!wide()&&$('sheet').classList.contains('open'))tgl();
+  B('I know a distance in it',()=>{shut();bgStart(s,'dist',L)});if(MD.n||FW.objs.length)B('Match places on the map',()=>{shut();bgStart(s,'match',L)});for(const q of old)B('Same size and turn as “'+q.name+'”',()=>{shut();const u=bgXY(q).k*(s.mm?s.mm/q.mm:1),a=bgAng(q);for(const z of L){const c=bgMid(z);bgPut(z,u,a,c[0],c[1])}set(z=>bgXY(z).k);bgBeside(L,q);bgStart(s,'move')});
+  const say=()=>{const v=val();$('bs_t').textContent=v>0?'Then it is '+(s.w*v>=10?Math.round(s.w*v):(s.w*v).toFixed(1))+' × '+(s.h*v>=10?Math.round(s.h*v):(s.h*v).toFixed(1))+' m.':'';if($('bs_ok'))$('bs_ok').disabled=!(v>0)},val=()=>s.mm?+$('bs_s').value*s.mm/1000:s.unit?+$('bs_u').value:0;
+  if(s.mm){$('bs_s').value=s.sc||'';$('bs_s').oninput=say}if(s.unit){$('bs_u').value=String(s.unit);$('bs_u').onchange=say}say();
+  if($('bs_ok'))$('bs_ok').onclick=()=>{const v=val();shut();set(q=>(s.mm?+v/s.mm*q.mm:v)/AN_k());bgFitAll(L);bgStart(s,'move')};$('bs_x').onclick=()=>{shut();mtRefresh()};$('modal').classList.add('on')}
+// side by side, seen along their own turn
+function bgRow(L){const a=bgAng(L[0]),c=bgMid(L[0]);let d=0;L.forEach((s,i)=>{const w=s.w*bgXY(s).k;if(i){d+=w/2;bgPut(s,bgXY(s).k,a,c[0]+Math.cos(a)*d,c[1]+Math.sin(a)*d)}d+=w/2+w*.05;mtScanSave(s)})}
+function bgBeside(L,q){const a=bgAng(q),c=bgMid(q),s=L[0],d=(q.w*bgXY(q).k+s.w*bgXY(s).k)*.525;bgPut(s,bgXY(s).k,a,c[0]+Math.cos(a)*d,c[1]+Math.sin(a)*d);bgRow(L);mtDrawScans();bgZoom(s)}
+// ---- putting it in place: drag it, or tap the same places in it and on the map ----
+function bgStart(s,how,batch){if(!s.w){s.w=s.h=1}bgW=null;mtDraft=null;mtPend='';mtSetTool('sel',true);mtSel=[];bgP={s,how,L:[],m0:bgP&&bgP.s===s?bgP.m0:s.m.slice(),m1:s.m.slice(),batch:batch||[s],free:false};if(!s.on){s.on=true;mtDrawScans()}if(!wide()&&$('sheet').classList.contains('open'))tgl();mtRefresh()}
+function bgEnd(keep){const P=bgP;bgP=null;if(!P)return;if(!keep)P.s.m=P.m0;mtScanSave(P.s);mtDrawScans();mtRefresh()}
+function bgMove(s,m){s.m=m;const e=document.querySelector('.mscan[data-bg="'+s.id+'"]');if(e)e.setAttribute('transform',bgMat(s))}
+const bgMat=s=>{const [x,y,ax,ay,bx,by]=s.m,w=bgVec(s)?s.w:1,h=bgVec(s)?s.h:1;return 'matrix('+[ax/w,-ay/w,bx/h,-by/h,x,flipSum-y].join(' ')+')'},bgVec=s=>!!s.v&&s.look!=='pic';
+const bgKnobs=()=>{const s=bgP.s,T=bgXY(s),t=T.to(s.w/2,0),c=bgMid(s),l=Math.hypot(t[0]-c[0],t[1]-c[1])||1,d=34*mtPx();return {turn:[t[0]+(t[0]-c[0])/l*d,t[1]+(t[1]-c[1])/l*d],top:t,size:T.to(s.w,s.h)}};
+function bgGrab(p,touch){
+  if(!bgP||bgP.how!=='move')return null;const R=(touch?24:13)*mtPx(),K=bgKnobs(),n=q=>Math.hypot(q[0]-p.x,q[1]-p.y)<=R;if(n(K.turn))return 'turn';if(n(K.size))return 'size';const [u,v]=bgXY(bgP.s).back(p.x,p.y);return u>=0&&v>=0&&u<=bgP.s.w&&v<=bgP.s.h?'move':null}
+function bgDrag(g,p,step){
+  const s=bgP.s,m=g.m,cx=m[0]+(m[2]+m[4])/2,cy=m[1]+(m[3]+m[5])/2;let a=0,k=1,dx=0,dy=0;if(g.h==='move'){dx=p.x-g.p0.x;dy=p.y-g.p0.y}
+  else if(g.h==='turn'){a=Math.atan2(p.y-cy,p.x-cx)-Math.atan2(g.p0.y-cy,g.p0.x-cx);if(step){const b=Math.atan2(m[3],m[2]);a=Math.round((a+b)/(Math.PI/12))*Math.PI/12-b}}else k=Math.max(.05,Math.hypot(p.x-cx,p.y-cy)/(Math.hypot(g.p0.x-cx,g.p0.y-cy)||1));
+  bgMove(s,bgTurned(m,a,k,dx,dy))}
+function bgTurned(m,a,k,dx,dy){const cx=m[0]+(m[2]+m[4])/2,cy=m[1]+(m[3]+m[5])/2,C=Math.cos(a)*k,S=Math.sin(a)*k,r=(x,y)=>[C*x-S*y,S*x+C*y],o=r(m[0]-cx,m[1]-cy),u=r(m[2],m[3]),v=r(m[4],m[5]);return [cx+dx+o[0],cy+dy+o[1],...u,...v]}
+function bgTap(p){
+  const P=bgP,s=P.s;if(P.how==='move')return;const l=P.L[P.L.length-1];
+  if(P.how==='dist'){if(P.L.length===2)P.L=[];P.L.push({p:bgXY(s).back(p.x,p.y)});mtRefresh();if(P.L.length===2)bgDist2();return}
+  if(!l||l.m){P.L.push({p:bgXY(s).back(p.x,p.y),m:null});mtRefresh();return}
+  l.m=[p.x,p.y];bgFit();mtRefresh()}
+function bgDist2(){const P=bgP,s=P.s;edAsk('How many metres are there between the two places?','',v=>{const d=parseFloat(String(v).replace(',','.')),T=bgXY(s),[a,b]=P.L.map(q=>T.to(q.p[0],q.p[1])),n=Math.hypot(a[0]-b[0],a[1]-b[1])*AN_k();if(!(d>0))return 'Type the distance in metres.';if(n<=0)return 'The two places are the same. Press Cancel and tap them again.';
+    const f=d/n;for(const q of P.batch){bgMove(q,bgTurned(q.m,0,f,0,0));q.ok=true;mtScanSave(q)}if(P.batch.length>1){bgRow(P.batch)}mtDrawScans();bgFitAll(P.batch);P.m0=s.m.slice();P.how='move';P.L=[];mtRefresh()})}
+// the pairs decide: one moves it, two also turn and scale it, three or more with "Stretch" pull it out of shape as well
+function bgFit(){
+  const P=bgP,s=P.s,L=P.L.filter(q=>q.m);P.err=0;if(!L.length)return;if(L.length===1){const q=bgXY(s).to(L[0].p[0],L[0].p[1]);bgMove(s,[s.m[0]+L[0].m[0]-q[0],s.m[1]+L[0].m[1]-q[1],...s.m.slice(2)]);return}
+  const mx=(k,i)=>L.reduce((a,q)=>a+q[k][i],0)/L.length,cu=mx('p',0),cv=mx('p',1),R=Math.max(...L.map(q=>Math.hypot(q.p[0]-cu,q.p[1]-cv)));if(R<1e-6*Math.max(s.w,s.h)){L.pop();P.L.pop();return}
+  const A=[],b=[];let f;if(P.free&&L.length>2){for(const q of L){const u=(q.p[0]-cu)/R,v=(q.p[1]-cv)/R;A.push([u,v,1,0,0,0],[0,0,0,u,v,1]);b.push(...q.m)}const r=lsq(A,b);if(!r)return;f=(u,v)=>{u=(u-cu)/R;v=(v-cv)/R;return [r[0]*u+r[1]*v+r[2],r[3]*u+r[4]*v+r[5]]}}
+  else{for(const q of L){const u=(q.p[0]-cu)/R,v=(q.p[1]-cv)/R;A.push([u,v,1,0],[-v,u,0,1]);b.push(...q.m)}const r=lsq(A,b);if(!r)return;f=(u,v)=>{u=(u-cu)/R;v=(v-cv)/R;return [r[0]*u+r[1]*v+r[2],r[1]*u-r[0]*v+r[3]]}}
+  const o=f(0,0),x=f(s.w,0),y=f(0,s.h);bgMove(s,[o[0],o[1],x[0]-o[0],x[1]-o[1],y[0]-o[0],y[1]-o[1]]);s.ok=true;P.err=Math.max(...L.map(q=>{const z=f(q.p[0],q.p[1]);return Math.hypot(z[0]-q.m[0],z[1]-q.m[1])}))*AN_k()}
+function bgBar(add){
+  if(bgW)return bgWBar(add);const P=bgP,s=P.s,tap=wide()?'Click':'Tap';
+  if(P.how==='move'){add('Match places',()=>{P.how='match';P.m1=s.m.slice();P.L=[];mtRefresh()});add('Set a distance',()=>{P.how='dist';P.L=[];mtRefresh()});if(s.mm||s.unit)add('Scale…',()=>bgSize([s]));add('↺ 90°',()=>{bgMove(s,bgTurned(s.m,Math.PI/2,1,0,0));mtRefresh()});add('Done',()=>bgEnd(true),true);add('Cancel',()=>bgEnd(false));return 'Drag “'+s.name+'” into place. The top knob turns it, the corner changes its size · '+bgSizeT(s)}
+  if(P.how==='dist'){add('Back',()=>{P.how='move';P.L=[];mtRefresh()});return P.L.length===1?'Now the other end':tap+' two places in the drawing that you know the distance between, far apart'}
+  const n=P.L.filter(q=>q.m).length,w=P.L.length>n;if(P.L.length)add('Remove last',()=>{P.L.pop();if(!P.L.length)bgMove(s,P.m1||s.m);bgFit();mtRefresh()});if(n>2)add('Stretch',()=>{P.free=!P.free;bgFit();mtRefresh()},P.free);add('Done',()=>bgEnd(true),true);add('Cancel',()=>bgEnd(false));
+  return w?'Now '+tap.toLowerCase()+' the same place on the map':(n?plural(n,'place')+' matched'+(n>2?', at most '+P.err.toFixed(1)+' m off':'')+'. ':'')+tap+' a place in the drawing that you also know on the map'+(n===1?'. A second one also sets its size and turn':'')}
+// ---- drawing: pictures as before, lines as one path for each layer ----
+const bgDC=new WeakMap();
+function bgPathOf(s,l,t){let C=bgDC.get(s.v);if(!C)bgDC.set(s.v,C={});const key=l+'|'+t+'|'+(s.v.by||'');if(C[key]!==undefined)return C[key];const k=bgXY(s).k,n=Math.max(0,Math.min(7,Math.ceil(Math.log10(k*5)))),f=10**n,q=v=>Math.round(v*f)/f,o=[];
+  for(const b of s.v.O){if(b.l!==l||b.t!==t)continue;for(const r of b.p){if(t===1){o.push('M'+q(r[0])+' '+q(r[1])+'h0');continue}let x='M'+q(r[0])+' '+q(r[1]);if(r.length>2)x+='L';for(let i=2;i<r.length;i+=2)x+=(i>2?' ':'')+q(r[i])+' '+q(r[i+1]);o.push(x)}}return C[key]=o.join('')}
+function bgEl(s){
+  const g=document.createElementNS(NS,'g');g.setAttribute('class','mscan');g.setAttribute('opacity',s.op);g.style.mixBlendMode='multiply';const on=s.v.L.map(l=>l.on);
+  s.v.L.forEach((L,l)=>{if(!L.on)return;for(const t of [3,2,1]){const d=bgPathOf(s,l,t);if(!d)continue;const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill',t===3?L.c:'none');if(t===3){p.setAttribute('fill-opacity',.16);p.setAttribute('fill-rule','evenodd')}p.setAttribute('stroke',L.c);p.setAttribute('stroke-width',t===1?6:1.3);p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');p.setAttribute('vector-effect','non-scaling-stroke');g.appendChild(p)}});
+  for(const t of s.v.T||[]){if(!on[t.l])continue;const e=document.createElementNS(NS,'text');e.setAttribute('transform','translate('+t.x+' '+t.y+') rotate('+-t.a*180/Math.PI+')');e.setAttribute('font-size',t.h*1.35);e.setAttribute('font-family','Arial,sans-serif');e.setAttribute('fill','#555');e.textContent=t.tx;g.appendChild(e)}
+  return g}
+function bgDraw(g,px){
+  const Y=y=>flipSum-y,ring=(P,o)=>el('path',{d:'M'+P.map(p=>p2(p[0])+' '+p2(Y(p[1]))).join('L')+(o.z===false?'':'Z'),fill:'none','stroke-linejoin':'round','stroke-linecap':'round',...o.a},g),dot=(p,r,f)=>el('circle',{cx:p[0],cy:Y(p[1]),r:r*px,fill:f,stroke:'#fff','stroke-width':2*px},g),num=(p,t,c)=>{el('text',{x:p[0]+11*px,y:Y(p[1])-9*px,'font-size':14*px,'font-weight':700,'font-family':'system-ui',fill:c,stroke:'#fff','stroke-width':3.5*px,'paint-order':'stroke'},g).textContent=t};
+  if(bgP){const s=bgP.s,T=bgXY(s);ring(bgCorners(s),{a:{stroke:'#0067c0','stroke-width':1.8*px,'stroke-dasharray':7*px+' '+5*px}});
+    if(bgP.how==='move'){const K=bgKnobs();ring([K.top,K.turn],{z:false,a:{stroke:'#0067c0','stroke-width':1.8*px}});dot(K.turn,8,'#0067c0');el('rect',{x:K.size[0]-8*px,y:Y(K.size[1])-8*px,width:16*px,height:16*px,rx:3*px,fill:'#0067c0',stroke:'#fff','stroke-width':2*px},g)}
+    bgP.L.forEach((q,i)=>{const a=T.to(q.p[0],q.p[1]);if(q.m){ring([a,q.m],{z:false,a:{stroke:'#e6007e','stroke-width':2.4*px}});dot(q.m,6,'#e6007e');num(q.m,i+1,'#e6007e')}else{dot(a,6,'#0067c0');num(a,i+1,'#0067c0')}});if(bgP.how==='dist'&&bgP.L.length===2)ring(bgP.L.map(q=>T.to(q.p[0],q.p[1])),{z:false,a:{stroke:'#0067c0','stroke-width':2.4*px}})}
+  if(bgW&&bgW.R){const T=bgXY(bgW.s),k=bgW.k,to=p=>T.to(p[0]/k,p[1]/k),R=bgW.R;for(const s of R.stairs)ring(s.p.map(to),{a:{stroke:'#e65100','stroke-width':2.4*px,fill:'#e6510033'}});for(const b of R.blocks)for(const r of b)ring(r.map(to),{a:{stroke:'#555','stroke-width':2*px,fill:'#5555'}});
+    for(const q of R.walls){const P=q.p.map(to);ring(P,{z:q.z,a:{stroke:'#fff','stroke-width':(q.out?7:5)*px,opacity:.8}});ring(P,{z:q.z,a:{stroke:q.out?'#e6007e':'#0067c0','stroke-width':(q.out?4:2.6)*px}})}for(const p of R.pillars)dot(to([p.x,p.y]),5,'#7a2a8c')}
+  if(mtTool==='trace'&&mtCur&&!mtG&&!bgW){const h=bgHit(mtCur.x,mtCur.y,mtTol(false));if(h){const T=bgXY(h.s);for(const r of h.o.p){const P=[];for(let i=0;i<r.length;i+=2)P.push(T.to(r[i],r[i+1]));if(P.length<20000)ring(P,{z:false,a:{stroke:'#e6007e','stroke-width':3*px,opacity:.7}})}}}}
+// ---- finding its lines under a point ----
+const bgGC=new WeakMap();
+function bgGrid(s){let G=bgGC.get(s.v);if(G)return G;let n=0;for(const o of s.v.O)for(const r of o.p)n+=Math.max(1,r.length/2-1);const N=Math.max(1,Math.min(400,Math.round(Math.sqrt(n/3)))),c=Math.max(s.w,s.h)/N,C=new Map();G={c,C,n};bgGC.set(s.v,G);if(n>8e5)return G;
+  s.v.O.forEach((o,i)=>o.p.forEach((r,k)=>{const put=(j,x,y)=>{const q=Math.floor(x/c)+Math.floor(y/c)*4096;let L=C.get(q);if(!L)C.set(q,L=[]);if(L.length<3||L[L.length-1]!==j||L[L.length-2]!==k||L[L.length-3]!==i)L.push(i,k,j)};if(r.length<4){put(0,r[0],r[1]);return}
+    for(let j=0;j+3<r.length;j+=2){const dx=r[j+2]-r[j],dy=r[j+3]-r[j+1],m=Math.ceil(Math.hypot(dx,dy)/c*1.5)+1;for(let t=0;t<=m;t++)put(j,r[j]+dx*t/m,r[j+1]+dy*t/m)}}));return G}
+// nearest line or point of a layer that is shown: {s,o,d in map units,x,y,end: nearest corner}
+function bgSeek(s,X,Y,tol){const T=bgXY(s),[u,v]=T.back(X,Y),R=tol/T.k;if(!(u>-R&&v>-R&&u<s.w+R&&v<s.h+R))return null;const G=bgGrid(s),c=G.c,seen=new Set();let b=null,e=null;
+  for(let y=Math.floor((v-R)/c)-1;y<=Math.floor((v+R)/c)+1;y++)for(let x=Math.floor((u-R)/c)-1;x<=Math.floor((u+R)/c)+1;x++){const L=G.C.get(x+y*4096);if(L)for(let q=0;q<L.length;q+=3){const i=L[q],k=L[q+1],j=L[q+2],o=s.v.O[i];if(!s.v.L[o.l].on)continue;const id=i+','+k+','+j;if(seen.has(id))continue;seen.add(id);const r=o.p[k],ax=r[j],ay=r[j+1],pt=r.length<4,bx=pt?ax:r[j+2],by=pt?ay:r[j+3],dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((u-ax)*dx+(v-ay)*dy)/l:0;t=t<0?0:t>1?1:t;const d=Math.hypot(ax+t*dx-u,ay+t*dy-v);
+        if(d<=R&&(!b||d<b.d))b={o,d,x:ax+t*dx,y:ay+t*dy};for(const [ex,ey] of [[ax,ay],[bx,by]]){const f=Math.hypot(ex-u,ey-v);if(f<=R&&(!e||f<e.d))e={d:f,x:ex,y:ey}}}}
+  if(!b)return null;const p=T.to(b.x,b.y),r={s,o:b.o,d:b.d*T.k,x:p[0],y:p[1]};if(e){const q=T.to(e.x,e.y);r.end={x:q[0],y:q[1],d:e.d*T.k}}return r}
+function bgHit(X,Y,tol){let b=null;for(const s of mtScans)if(s.on&&s.v){const h=bgSeek(s,X,Y,tol);if(h&&(!b||h.d<b.d))b=h}return b}
+function bgSnap(X,Y,tol){const h=mtScans.length&&bgHit(X,Y,tol);if(!h)return null;return h.end&&h.end.d<=tol?{x:h.end.x,y:h.end.y,w:h.end.d*.8,ref:'',k:0,s:0}:{x:h.x,y:h.y,w:h.d+tol*.45,ref:'',k:0,s:0}}
+// ---- from its lines to map objects ----
+const bgNodes=(P,z)=>{const n=[];for(const p of P){const x=p2(p[0]),y=p2(p[1]),l=n[n.length-1];if(!l||Math.hypot(l.x-x,l.y-y)>=1)n.push(nd(x,y))}if(z&&n.length>2&&Math.hypot(n[0].x-n[n.length-1].x,n[0].y-n[n.length-1].y)<1.5)n.pop();return n};
+// rings -> areas: an outer ring with the holes that lie in it
+function bgAreas(R){R=R.filter(r=>r.length>2);const A=R.map(r=>{let a=0;for(let i=0,j=r.length-1;i<r.length;j=i++)a+=r[j][0]*r[i][1]-r[i][0]*r[j][1];return Math.abs(a/2)}),I=R.map((r,i)=>i).filter(i=>A[i]>4).sort((a,b)=>A[b]-A[a]),out=[];
+  for(const i of I){const m=r=>[(r[0][0]+r[1][0])/2,(r[0][1]+r[1][1])/2],q=m(R[i]),up=out.filter(o=>o.all.some(r=>r!==R[i]&&bgIn(r,q[0],q[1]))),dep=out.reduce((s,o)=>s+(o.all.filter(r=>bgIn(r,q[0],q[1])).length),0);if(dep%2&&up.length){const o=up[up.length-1];o.all.push(R[i])}else out.push({all:[R[i]]})}
+  return out.map(o=>o.all)}
+function bgObjs(s,L,k){ // background objects L -> map objects with symbol k
+  const S=MD.by[k],T=bgXY(s),pt=r=>{const P=[];for(let i=0;i<r.length;i+=2)P.push(T.to(r[i],r[i+1]));return bgDP(P,1)},out=[],e=1e-6*Math.max(s.w,s.h);
+  if(S.t===3){for(const o of L){if(o.t===1)continue;const R=o.p.filter(r=>r.length>=6&&(o.t===3||bgShut(r,Math.max(e,30/T.k)))).map(r=>bgNodes(pt(r),true)).filter(n=>n.length>2);if(!R.length)continue;for(const A of bgAreas(R.map(n=>n.map(a=>[a.x,a.y]))))out.push({s:k,t:3,p:A.map(r=>({z:true,n:r.map(q=>nd(q[0],q[1]))}))})}}
+  else if(S.t===2){for(const o of L){if(o.t===1)continue;for(const r of o.p){const z=bgShut(r,e),n=bgNodes(pt(r),z);if(n.length>1)out.push({s:k,t:2,p:[{z:z&&n.length>2,n}]})}}}
+  else if(S.t===1)for(const o of L){let q;if(o.t===1)q=T.to(o.p[0][0],o.p[0][1]);else{let a=1e18,b=1e18,c=-1e18,d=-1e18;for(const r of o.p)for(let i=0;i<r.length;i+=2){a=Math.min(a,r[i]);c=Math.max(c,r[i]);b=Math.min(b,r[i+1]);d=Math.max(d,r[i+1])}q=T.to((a+c)/2,(b+d)/2)}out.push({s:k,t:1,x:p2(q[0]),y:p2(q[1])})}
+  return out}
+function bgPutObjs(L,k){if(!L.length)return false;mtDo(()=>{mtSel=L.map(o=>mtAdd(o))});if(k)mtUse(k);return true}
+// a whole layer becomes objects with one symbol
+function bgLayer(k){const {s,l}=bgLay,S=MD.by[k];bgLay=null;if(!S||S.t===4){toast('Choose a line, an area or a point symbol');mtRefresh();return}const L=bgObjs(s,s.v.O.filter(o=>o.l===l),k);
+  if(!L.length){toast('Nothing in this layer can be drawn with that symbol.'+(S.t===3?' An area needs closed lines.':''),5000);mtRefresh();return}if(L.length>20000){toast('This layer has '+L.length+' objects, which is too many for a map.',5000);mtRefresh();return}
+  mtTool='sel';bgPutObjs(L,k);mtPane='b';if(!wide()&&$('sheet').classList.contains('open'))tgl();toast(plural(L.length,'object')+' drawn as '+symNo(k)+' '+mtName(k)+'. Undo takes them away again.',5000);mtRefresh()}
+// ---- its dots, for following colours and finding walls ----
+let bgPC=null;
+async function bgPix(s,want){ // {D rgba,w,h,k: dots in one of its units}. want: dots per unit that are enough, for lines
+  const vec=bgVec(s),key=s.id+'|'+(vec?s.v.L.map(l=>+l.on).join('')+'|'+want+'|'+(s.v.by||''):'p');if(bgPC&&bgPC.key===key)return bgPC;bgPC=null;const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});let k;
+  if(vec){k=Math.min(want||1e9,Math.sqrt(9e6/s.w/s.h),6000/Math.max(s.w,s.h));const m=Math.ceil(8);c.width=Math.ceil(s.w*k)+2*m;c.height=Math.ceil(s.h*k)+2*m;x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.setTransform(k,0,0,k,m,m);x.fillStyle=x.strokeStyle='#000';x.lineWidth=1.3/k;x.lineJoin='round';
+    s.v.L.forEach((L,l)=>{if(!L.on)return;for(const o of s.v.O){if(o.l!==l||o.t===1)continue;x.beginPath();for(const r of o.p){x.moveTo(r[0],r[1]);for(let i=2;i<r.length;i+=2)x.lineTo(r[i],r[i+1])}if(o.t===3)x.fill('evenodd');x.stroke()}});bgPC={key,m}}
+  else{const b=await createImageBitmap(s.blob);k=b.width/s.w;const f=want&&want<k*.7?want/k:1;c.width=Math.round(b.width*f);c.height=Math.round(b.height*f);k*=f;x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();bgPC={key,m:0}}
+  Object.assign(bgPC,{w:c.width,h:c.height,k,D:x.getImageData(0,0,c.width,c.height).data});c.width=1;return bgPC}
+// ---- tap to trace ----
+async function bgTrace(p,touch){
+  const S=mtS();if(!S||S.t===1||S.t===4){toast('Choose a line or an area symbol first');mtPanelOpen('s');return}if(bgTrace.busy)return;const L=mtScans.filter(s=>s.on).reverse();if(!L.length){toast('Add a background first');return}
+  const tol=mtTol(touch);
+  if(S.t===3){let b=null;for(const s of L)if(s.v){const T=bgXY(s),[u,v]=T.back(p.x,p.y);for(const o of s.v.O){if(o.t===1||!s.v.L[o.l].on)continue;for(const r of o.p){if(r.length<8||!(o.t===3||bgShut(r,30/T.k)))continue;let c=false,a=0;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){if((r[i+1]>v)!==(r[j+1]>v)&&u<(r[j]-r[i])*(v-r[i+1])/(r[j+1]-r[i+1])+r[i])c=!c;a+=r[j]*r[i+1]-r[i]*r[j+1]}a=Math.abs(a)*T.k*T.k;if(c&&(!b||a<b.a))b={a,s,o:o.t===3?o:{...o,p:[r]}}}}}
+    if(b&&bgPutObjs(bgObjs(b.s,[b.o],mtSym),mtSym))return}
+  else{const h=bgHit(p.x,p.y,tol);if(h&&h.o.t!==1&&bgPutObjs(bgObjs(h.s,[h.o],mtSym),mtSym))return}
+  bgTrace.busy=true;$('msg').textContent='Following it…';$('msg').classList.add('on');await new Promise(r=>setTimeout(r,20));let why='';
+  try{for(const s of L){if(!s.blob&&!s.v)continue;if(!s.w){const b=await createImageBitmap(s.blob);s.w=b.width;s.h=b.height;b.close()}const T=bgXY(s),[u,v]=T.back(p.x,p.y);if(u<0||v<0||u>s.w||v>s.h)continue;const I=await bgPix(s,0),x=Math.min(I.w-1,Math.round(u*I.k+I.m)),y=Math.min(I.h-1,Math.round(v*I.k+I.m)),to=q=>T.to((q[0]-I.m)/I.k,(q[1]-I.m)/I.k),mu=T.k/I.k;
+      const g=symGrp(mtSym),round=!/^(5|i)/.test(g),r=S.t===3?bgFlood(I,x,y,1e4/mu/mu):bgFollow(I,x,y,tol/mu);if(r.why){why=r.why;continue}
+      const t=Math.max(1.1,12/mu),P=S.t===3?r.R.map(q=>round?smooth(bgSoft(q,.6).map(to),t*mu,true):bgNodes(bgSoft(q,t).map(to),true)):[round?smooth(r.P.map(to),t*mu,r.z):bgNodes(bgDP(r.P,t).map(to),r.z)];const n=P.filter(q=>q.length>(S.t===3?2:1));if(!n.length)continue;
+      bgPutObjs([mtRound({s:mtSym,t:S.t,p:n.map(q=>({z:S.t===3||!!r.z,n:q}))})],mtSym);why='';return}
+    why=why||'There is nothing to follow here'}
+  catch(e){console.error(e);why='That did not work: '+e.message}finally{bgTrace.busy=false;$('msg').classList.remove('on');$('msg').textContent='Reading map…';if(why)toast(why,4000)}}
+// the area of one colour around a dot, with its holes
+function bgFlood(I,x,y,small){
+  const {D,w,h}=I;let r=0,g=0,b=0,n=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=w||Y>=h)continue;const q=4*(Y*w+X);r+=D[q];g+=D[q+1];b+=D[q+2];n++}r/=n;g/=n;b/=n;const M=new Uint8Array(w*h),Q=[y*w+x],T=48*48;M[y*w+x]=1;let c=0,x0=w,x1=0,y0=h,y1=0;const ok=q=>{const a=D[4*q]-r,e=D[4*q+1]-g,f=D[4*q+2]-b;return a*a+e*e+f*f<T};
+  while(Q.length){const q=Q.pop(),X=q%w,Y=(q-X)/w;c++;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y;if(X&&!M[q-1]&&ok(q-1)){M[q-1]=1;Q.push(q-1)}if(X<w-1&&!M[q+1]&&ok(q+1)){M[q+1]=1;Q.push(q+1)}if(Y&&!M[q-w]&&ok(q-w)){M[q-w]=1;Q.push(q-w)}if(Y<h-1&&!M[q+w]&&ok(q+w)){M[q+w]=1;Q.push(q+w)}}
+  if(c<30)return {why:'There is no even colour here'};if(x0<=1&&x1>=w-2||y0<=1&&y1>=h-2||c>.6*w*h)return {why:'The colour is not closed off here: it runs out over the whole picture. Draw this one by hand'};
+  const e=3,W=x1-x0+1+2*e,Hh=y1-y0+1+2*e,A=new Uint8Array(W*Hh).fill(1);for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++)if(M[j*w+i])A[(j-y0+e)*W+i-x0+e]=0;const d=bgDist(A,W,Hh,false);for(let i=0;i<A.length;i++)A[i]=d[i]<=1.5?1:0; // one dot wider: to the middle of the line around it
+  const R=bgRings(A,W,Hh).map(q=>({q,a:bgArea(q)}));R.sort((p,q)=>Math.abs(q.a)-Math.abs(p.a));const s=Math.sign(R[0].a);return {R:R.filter((q,i)=>!i||Math.sign(q.a)!==s&&Math.abs(q.a)>small).map(q=>q.q.map(p=>[p[0]+x0-e,p[1]+y0-e]))}}
+// the line under a dot, both ways until it ends
+function bgFollow(I,x,y,tol){
+  const {D,w,h}=I,R=1300,x0=Math.max(0,x-R),y0=Math.max(0,y-R),X=Math.min(w,x+R)-x0,Y=Math.min(h,y+R)-y0,px=(i,j)=>4*((j+y0)*w+i+x0),cx=x-x0,cy=y-y0,med=[0,1,2].map(c=>{const v=[];for(let j=Math.max(0,cy-24);j<Math.min(Y,cy+24);j+=2)for(let i=Math.max(0,cx-24);i<Math.min(X,cx+24);i+=2)v.push(D[px(i,j)+c]);return v.sort((a,b)=>a-b)[v.length>>1]});
+  const far=(q,C)=>Math.hypot(D[q]-C[0],D[q+1]-C[1],D[q+2]-C[2]);let best=0,at=null;const t=Math.max(4,Math.min(25,Math.round(tol)));for(let j=Math.max(0,cy-t);j<Math.min(Y,cy+t+1);j++)for(let i=Math.max(0,cx-t);i<Math.min(X,cx+t+1);i++){const r=Math.hypot(i-cx,j-cy);if(r>t)continue;const d=far(px(i,j),med)*(1-.5*r/t);if(d>best){best=d;at=[i,j]}}
+  if(!at||best<40)return {why:'There is no line here'};const C=[0,1,2].map(c=>D[px(at[0],at[1])+c]),full=far(px(at[0],at[1]),med),M=new Uint8Array(X*Y),Q=[at[1]*X+at[0]],ok=q=>{const i=q%X,p=px(i,(q-i)/X),d=far(p,C);return d<full*.62&&d<far(p,med)};M[Q[0]]=1;let n=0;
+  while(Q.length){const q=Q.pop(),i=q%X,j=(q-i)/X;n++;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const u=i+a,v=j+b;if(u<0||v<0||u>=X||v>=Y)continue;const k=v*X+u;if(!M[k]&&ok(k)){M[k]=1;Q.push(k)}}}
+  if(n<12)return {why:'There is no line here'};if(n>.3*X*Y)return {why:'This is an area, not a line. Choose an area symbol'};const S=bgThin(M,X,Y),G=bgTidy(bgGraph(S,X,Y),()=>7),runs=bgRuns(G.E,9,.7);let bd=1e9,P=null;for(const r of runs)for(const p of r){const d=Math.hypot(p[0]-at[0],p[1]-at[1]);if(d<bd){bd=d;P=r}}
+  if(!P||bgLen(P)<8)return {why:'There is no line here'};const z=P.length>12&&Math.hypot(P[0][0]-P[P.length-1][0],P[0][1]-P[P.length-1][1])<3;const O=P.map((p,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];return [(a[0]+2*p[0]+b[0])/4+x0+.5,(a[1]+2*p[1]+b[1])/4+y0+.5]});return {P:O,z}}
+// ---- walls in a floor plan: found, shown, and added when they look right ----
+const bgIndoor=()=>!!(MD&&MD.iof&&MD.iof.spec==='isinom');
+const bgSym=no=>{const k=iofOwn('isinom:'+no);return MD.by[k]?k:''};
+async function bgFind(s,o){
+  if(!s.ok){toast('First say how big it is: walls are found by their thickness.',5000);bgSize([s]);return}const again=!!(bgW&&bgW.s===s);if(!again){bgP=null;mtDraft=null;mtPend='';mtSetTool('sel',true);mtSel=[]}
+  if(!s.w&&s.blob){const b=await createImageBitmap(s.blob);s.w=b.width;s.h=b.height;b.close()}
+  if(!s.on){s.on=true;mtDrawScans()}bgW={s,o:{min:.08,hol:false,auto:true,sq:true,win:true,st:true,view:false,...(again?bgW.o:{}),...(o||{})},R:null};const w0=bgW;if(!wide()&&$('sheet').classList.contains('open'))tgl();$('msg').textContent='Looking for walls…';$('msg').classList.add('on');await new Promise(r=>setTimeout(r,40));
+  try{const T=bgXY(s),mu=T.k*AN_k(),I=await bgPix(s,Math.max(45,3.2/w0.o.min)*mu),ppm=I.k/mu,dark=bgDark(I.D,I.w*I.h);w0.k=I.k;w0.coarse=ppm*w0.o.min<2.2;
+    if(w0.o.view){const n=viewInsets(),p=mtPx(),a=[[n.left,n.top],[W,n.top],[W,H-n.bottom],[n.left,H-n.bottom]].map(q=>T.back(view.x+q[0]*p,flipSum-view.y-q[1]*p)).map(q=>[q[0]*I.k+I.m,q[1]*I.k+I.m]);for(let y=0;y<I.h;y++)for(let x=0;x<I.w;x++)if(dark[y*I.w+x]&&!bgIn(a,x,y))dark[y*I.w+x]=0}
+    let R=bgWalls(dark,I.w,I.h,ppm,w0.o);if(R.hol&&w0.o.auto){w0.o.hol=true;R=bgWalls(dark,I.w,I.h,ppm,w0.o)}const f=p=>[p[0]+.5-I.m,p[1]+.5-I.m];w0.R={walls:R.walls.map(q=>({...q,p:q.p.map(f)})),stairs:R.stairs.map(q=>({...q,p:q.p.map(f)})),pillars:R.pillars.map(q=>({...q,x:q.x-I.m,y:q.y-I.m})),blocks:R.blocks.map(b=>b.map(r=>r.map(p=>[p[0]-I.m,p[1]-I.m])))};w0.ppm=ppm}
+  catch(e){console.error(e);if(bgW===w0)bgW=null;toast('The search did not work: '+e.message,5000)}
+  $('msg').classList.remove('on');$('msg').textContent='Reading map…';if(bgW===w0&&w0.R&&!again)bgZoom(s);mtRefresh()}
+function bgWBar(add){
+  const w=bgW,R=w.R,o=w.o,go=q=>bgFind(w.s,{...q,auto:false});if(!R)return 'Looking for walls…';const B=$('mbtn'),d=document.createElement('select');d.className='chip';d.setAttribute('aria-label','Thinnest wall');for(const [v,t] of [[.05,'Walls from 5 cm'],[.08,'Walls from 8 cm'],[.12,'Walls from 12 cm'],[.2,'Walls from 20 cm']]){const q=document.createElement('option');q.value=v;q.textContent=t;d.appendChild(q)}d.value=o.min;d.onchange=()=>go({min:+d.value});B.appendChild(d);
+  add('Walls are two lines',()=>go({hol:!o.hol}),o.hol);add('Right angles',()=>go({sq:!o.sq}),o.sq);add('Close windows',()=>go({win:!o.win}),o.win);add('Only what I see',()=>go({view:!o.view}),o.view);const n=R.walls.length;if(n||R.stairs.length||R.pillars.length)add('Add to the map',bgWAdd,true);add('Cancel',()=>{bgW=null;mtRefresh()});
+  const L=[n?plural(n,'wall'):'No walls found',R.pillars.length&&plural(R.pillars.length,'pillar'),R.stairs.length&&(R.stairs.length===1?'1 staircase':R.stairs.length+' staircases')].filter(Boolean).join(', ');
+  return L+(w.coarse?'. The picture is too coarse for thin walls':n?bgIndoor()?'. Red: outer wall, blue: inner wall':' as '+(mtS()&&mtS().t===2?symNo(mtSym)+' '+mtName(mtSym):'(choose a line symbol)'):o.hol?'':'. Try “Walls are two lines”')}
+function bgWAdd(){
+  const w=bgW,T=bgXY(w.s),k=w.k,to=p=>T.to(p[0]/k,p[1]/k),in_=bgIndoor(),R=w.R,L=[];let a=mtSym,b=mtSym,no=0;if(in_){a=bgSym('1102');b=bgSym('1103')}else if(!mtS()||mtS().t!==2){toast('Choose the line symbol for the walls first',4000);const q=bgW;mtPanelOpen('s');bgW=q;mtRefresh();return}
+  for(const q of R.walls){const n=bgNodes(q.p.map(to),q.z);if(n.length>1)L.push({s:q.out?a:b,t:2,p:[{z:q.z&&n.length>2,n}]})}
+  if(in_){for(const p of R.pillars){const c=to([p.x,p.y]),s=bgSym(p.sq?'1109':p.r/w.ppm<.22?'1107':'1108');if(s)L.push({s,t:1,x:p2(c[0]),y:p2(c[1]),...(p.sq?{a:Math.round(bgAng(w.s)*1000)/1000}:{})})}const u=bgSym('1206');for(const s of R.stairs)if(u)L.push({s:u,t:3,p:[{z:true,n:bgNodes(s.p.map(to),true)}]});const c=bgSym('521');for(const r of R.blocks)if(c&&r.length)L.push({s:c,t:3,p:r.map(q=>({z:true,n:bgNodes(q.map(to),true)})).filter(q=>q.n.length>2)})}
+  else no=R.pillars.length+R.stairs.length;
+  const good=L.filter(o=>o.t===1||o.p.length);if(!good.length)return;bgW=null;bgPutObjs(good);mtSel=[];w.s.op=Math.min(w.s.op,.45);mtScanSave(w.s);mtDrawScans();mtRefresh();
+  toast(plural(good.length,'object')+' added. Check the doorways against the plan.'+(in_&&R.stairs.length?' The program cannot see which way stairs lead: all are drawn as going up (1206). Change those that go down to 1207.':'')+(no?' Pillars and stairs are only drawn on indoor maps.':'')+' Undo takes everything away again.',9000)}
+// ---- the page in the panel ----
+function bgPick(){const i=document.createElement('input');i.type='file';i.multiple=true;i.onchange=()=>i.files.length&&bgTake([...i.files],false).then(ok=>{if(!ok)toast('This is not a file to draw from. A map is opened with File > Open.',6000)}).catch(e=>{console.error(e);toast('The file could not be read: '+e.message,6000)});i.click()}
+function bgPane(l){
+  const L=bgAll();mtDiv(l,'note','Lay a floor plan, an older map or map data under your drawing and draw on top of it. The files stay on this device. They are not saved in the map file.');mtBtns(l,[['Add files…',bgPick,!L.length],...(L.length?[['Trace by tapping',()=>{mtSetTool(mtTool==='trace'?'sel':'trace',true);if(mtTool==='trace'&&!wide()&&$('sheet').classList.contains('open'))tgl();mtRefresh()},mtTool==='trace']]:[])]);
+  if(!L.length){mtDiv(l,'note','Pictures (JPG, PNG, TIFF, SVG), PDF, DXF from CAD programs, SHP (choose the .shp, .dbf and .prj together, or the .zip), GeoJSON, KML and GPX. Files with coordinates fall into place by themselves when the map has coordinates too.');return}
+  for(const s of L.slice().reverse()){const d=mtDiv(l,'rc');d.innerHTML='<div class="rh"><span></span></div><div class="note" style="padding:0 0 4px"></div><div class="fr"><span>Strength</span><input type="range" min="0.1" max="1" step="0.05" style="width:150px;padding:0"></div>';d.querySelector('span').textContent=s.name;d.children[1].textContent=(s.bg&&!s.ok?'Its size is not set yet':s.w>1?bgSizeT(s):'')+(s.skip?'. Not shown: '+s.skip.join(', '):'');const r=d.querySelector('input');r.setAttribute('aria-label','Strength');r.value=s.op;r.oninput=()=>{s.op=+r.value;const e=document.querySelector('.mscan[data-bg="'+s.id+'"]');if(e)e.setAttribute('opacity',s.op)};r.onchange=()=>mtScanSave(s);
+    const b=mtBtns(d,[[s.on?'Hide':'Show',()=>{s.on=!s.on;mtScanSave(s);mtDrawScans();mtRefresh()}],['Zoom to',()=>{bgZoom(s);if(!wide()&&$('sheet').classList.contains('open'))tgl()}],['Move, turn, scale',()=>{bgStart(s,'move');bgZoom(s)}],['Find walls…',()=>bgFind(s)],...(s.v?[['Layers ('+s.v.L.length+')',()=>{bgOpen=bgOpen===s.id?'':s.id;mtRefresh()},bgOpen===s.id]]:[]),
+      ['Remove',()=>{mtx('scan','readwrite',q=>q.delete(s.id)).catch(()=>{});mtScans=mtScans.filter(q=>q!==s);if(bgP&&bgP.s===s)bgP=null;if(bgW&&bgW.s===s)bgW=null;mtDrawScans();mtRefresh()}]]);b.style.padding='0';
+    if(s.v&&bgOpen===s.id)bgLayers(d,s)}}
+function bgLayers(d,s){
+  const V=s.v,all=mtDiv(d,'bgl'),re=()=>{mtScanSave(s);mtDrawScans();mtRefresh()};if(s.blob){const f=mtDiv(all,'fr');f.innerHTML='<span>Show</span><select><option value="pic">the page as it looks</option><option value="vec">only its lines, by layer</option></select>';f.lastChild.value=s.look;f.lastChild.onchange=e=>{s.look=e.target.value;re()}}
+  if(V.F&&V.F.length){const f=mtDiv(all,'fr');f.innerHTML='<span>Divide by</span><select><option value="">nothing</option></select>';for(const q of V.F){const o=document.createElement('option');o.value=q.n;o.textContent=q.n+' ('+q.v.length+')';f.lastChild.appendChild(o)}f.lastChild.value=V.by||'';f.lastChild.onchange=e=>{bgGroup(V,e.target.value);re()}}
+  mtDiv(all,'note','“Draw as” turns everything in a layer into objects on the map with the symbol you choose.');const n=new Map();for(const o of V.O)n.set(o.l,(n.get(o.l)||0)+1);if(V.L.length>1)mtBtns(all,[['Show all',()=>{V.L.forEach(q=>q.on=true);re()}],['Hide all',()=>{V.L.forEach(q=>q.on=false);if(s.blob)s.look='vec';re()}]]);
+  V.L.forEach((q,i)=>{if(!n.get(i))return;const r=mtDiv(all,'cr'+(q.on?'':' hid'));r.innerHTML='<i></i><span></span>';r.firstChild.style.background=q.c;r.children[1].textContent=q.n+' ('+n.get(i)+')';r.title=q.n;const a=document.createElement('button');a.className='chip';a.textContent='Draw as…';a.onclick=e=>{e.stopPropagation();bgLay={s,l:i};mtDraft=null;mtPend='bgl';mtPanelOpen('s')};r.appendChild(a);
+    const b=document.createElement('button');b.className='eyb';b.innerHTML=icSvg('eye');b.title=q.on?'Hide':'Show';b.setAttribute('aria-label',b.title+' '+q.n);b.onclick=e=>{e.stopPropagation();q.on=!q.on;if(s.blob)s.look='vec';re()};r.appendChild(b)})}
+// ---- from picture to lines. Everything here works on masks of w x h dots (1 = dark) and knows nothing of the map ----
+// squared distance to the nearest dot that is 0 (Felzenszwalb and Huttenlocher). Outside the picture counts as 0 when edge is set
+function bgDist(M,w,h,edge){
+  const F=new Float32Array(w*h),n=Math.max(w,h),f=new Float64Array(n),v=new Int32Array(n+2),z=new Float64Array(n+3),I=1e10;
+  for(let x=0;x<w;x++){let d=edge?0:I;for(let y=0;y<h;y++){d=M[y*w+x]?d+1:0;F[y*w+x]=d}d=edge?0:I;for(let y=h-1;y>=0;y--){d=M[y*w+x]?d+1:0;const k=y*w+x;if(d<F[k])F[k]=d}}
+  for(let y=0;y<h;y++){const o=y*w;let any=false;for(let x=0;x<w;x++){const d=F[o+x];f[x]=d>=I?I*I:d*d;if(d)any=true}if(!any)continue;let k=0;v[0]=edge?-1:0;z[0]=-Infinity;z[1]=Infinity;const g=q=>q<0||q>=w?0:f[q];
+    for(let q=edge?0:1;q<(edge?w+1:w);q++){let s;for(;;){s=((g(q)+q*q)-(g(v[k])+v[k]*v[k]))/(2*q-2*v[k]);if(s<=z[k]&&k>0)k--;else break}k++;v[k]=q;z[k]=s;z[k+1]=Infinity}
+    k=0;for(let x=0;x<w;x++){while(z[k+1]<x)k++;const d=x-v[k];F[o+x]=Math.min(1e12,d*d+g(v[k]))}}
+  return F}
+const bgNot=M=>{const o=new Uint8Array(M.length);for(let i=0;i<o.length;i++)o[i]=M[i]?0:1;return o};
+// what is left of the mask when everything thinner than 2r is taken away
+function bgOpening(M,w,h,r){const D=bgDist(M,w,h,true),C=new Uint8Array(w*h),q=r*r;for(let i=0;i<C.length;i++)C[i]=D[i]>=q?0:1;const E=bgDist(C,w,h,false),o=new Uint8Array(w*h),s=(r+.01)*(r+.01);let any=false;for(let i=0;i<o.length;i++)if(!C[i]){any=true;break}if(any)for(let i=0;i<o.length;i++)if(M[i]&&E[i]<=s)o[i]=1;return o}
+// connected pieces of the dots where M===v: calls fn(list, count, box, touches the edge)
+function bgPieces(M,w,h,v,eight,fn){const S=new Uint8Array(w*h),Q=new Int32Array(w*h);for(let s=0;s<w*h;s++){if(M[s]!==v||S[s])continue;let a=0,b=0,x0=w,x1=0,y0=h,y1=0,e=false;Q[b++]=s;S[s]=1;
+    while(a<b){const p=Q[a++],x=p%w,y=(p-x)/w;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(!x||!y||x===w-1||y===h-1)e=true;
+      for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){if(!i&&!j||!eight&&i&&j)continue;const X=x+i,Y=y+j;if(X<0||Y<0||X>=w||Y>=h)continue;const q=Y*w+X;if(!S[q]&&M[q]===v){S[q]=1;Q[b++]=q}}}
+    fn(Q.subarray(0,b),b,[x0,y0,x1,y1],e)}}
+// lines one dot wide (Zhang and Suen)
+function bgThin(M,w,h){
+  const S=M.slice();for(let x=0;x<w;x++)S[x]=S[(h-1)*w+x]=0;for(let y=0;y<h;y++)S[y*w]=S[y*w+w-1]=0;let L=[];for(let i=0;i<S.length;i++)if(S[i])L.push(i);
+  const del=[];for(let go=true;go;){go=false;for(let k=0;k<2;k++){del.length=0;for(const i of L){if(!S[i])continue;const a=S[i-w],b=S[i-w+1],c=S[i+1],d=S[i+w+1],e=S[i+w],f=S[i+w-1],g=S[i-1],t=S[i-w-1],n=a+b+c+d+e+f+g+t;if(n<2||n>6)continue;
+        const A=(!a&&b)+(!b&&c)+(!c&&d)+(!d&&e)+(!e&&f)+(!f&&g)+(!g&&t)+(!t&&a);if(A!==1)continue;if(k?a&&c&&g||a&&e&&g:a&&c&&e||c&&e&&g)continue;del.push(i)}
+      for(const i of del)S[i]=0;if(del.length)go=true}L=L.filter(i=>S[i])}
+  // stairs of dots: a corner dot whose two neighbours touch anyway goes
+  for(const i of L){if(!S[i])continue;const a=S[i-w],c=S[i+1],e=S[i+w],g=S[i-1],b=S[i-w+1],d=S[i+w+1],f=S[i+w-1],t=S[i-w-1];if(a&&c&&!e&&!g&&!f||c&&e&&!a&&!g&&!t||e&&g&&!a&&!c&&!b||g&&a&&!c&&!e&&!d)S[i]=0}
+  return S}
+// thin lines -> nodes and edges. E: {a,b node numbers, p:[[x,y]..] from a to b}
+function bgGraph(S,w,h){
+  const N=[-w,-w+1,1,w+1,w,w-1,-1,-w-1],id=new Int32Array(w*h).fill(-1),L=[];for(let i=0;i<S.length;i++)if(S[i])L.push(i);const V=[],E=[],kind=i=>{let n=0,A=0;for(let k=0;k<8;k++){const a=S[i+N[k]];if(a)n++;if(!a&&S[i+N[(k+1)%8]])A++}return n===0?1:n===1||A===1&&n===2?1:A>=3||n>=4?3:2};
+  const K=new Map();for(const i of L){const k=kind(i);if(k!==2)K.set(i,k)}
+  for(const [i,k] of K){if(id[i]>=0)continue;const q=[i],me=V.length;id[i]=me;let sx=0,sy=0,n=0;while(q.length){const p=q.pop();sx+=p%w;sy+=Math.floor(p/w);n++;if(k===3)for(const d of N)if(K.get(p+d)===3&&id[p+d]<0){id[p+d]=me;q.push(p+d)}}V.push([sx/n,sy/n])}
+  const used=new Uint8Array(w*h);
+  for(const [i] of K)for(const d of N){let p=i+d,pr=i;if(!S[p]||used[p]||id[p]>=0){if(S[p]&&id[p]>=0&&id[p]!==id[i]&&i<p)E.push({a:id[i],b:id[p],p:[V[id[i]],V[id[p]]]});continue}
+    const P=[V[id[i]].slice()];let end=-1;for(;;){used[p]=1;P.push([p%w,Math.floor(p/w)]);let nx=-1,nd=-1;for(const q of [-w,1,w,-1,-w+1,w+1,w-1,-w-1]){const t=p+q;if(t===pr||!S[t])continue;if(id[t]>=0){if(P.length>2||id[t]!==id[i]){nd=id[t];break}continue}if(!used[t]&&nx<0)nx=t}if(nd>=0){end=nd;break}if(nx<0)break;pr=p;p=nx}
+    if(end<0){end=V.length;V.push(P[P.length-1].slice())}else P.push(V[end].slice());E.push({a:id[i],b:end,p:P})}
+  for(const i of L)if(!used[i]&&id[i]<0){const me=V.length,P=[];let p=i;V.push([i%w,Math.floor(i/w)]);while(p>=0){used[p]=1;P.push([p%w,Math.floor(p/w)]);let nx=-1;for(const q of [-w,1,w,-1,-w+1,w+1,w-1,-w-1])if(S[p+q]&&!used[p+q]&&id[p+q]<0){nx=p+q;break}p=nx}P.push(P[0].slice());E.push({a:me,b:me,p:P})}
+  // where thinning leaves a clump of dots, there are tiny loops and double links: one link is enough
+  const pair=new Set(),out=[];for(const e of E.map(e=>[e,bgLen(e.p)]).sort((a,b)=>b[1]-a[1])){const [q,l]=e,k=Math.min(q.a,q.b)+'|'+Math.max(q.a,q.b);if(l<8&&(q.a===q.b||pair.has(k)))continue;pair.add(k);out.push(q)}
+  return {V,E:out}}
+const bgLen=P=>{let s=0;for(let i=1;i<P.length;i++)s+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);return s};
+function bgDP(P,tol){const n=P.length;if(n<3)return P.slice();const K=new Uint8Array(n),st=[[0,n-1]];K[0]=K[n-1]=1;if(Math.hypot(P[0][0]-P[n-1][0],P[0][1]-P[n-1][1])<1e-6){let m=0,k=0;for(let i=1;i<n;i++){const d=Math.hypot(P[i][0]-P[0][0],P[i][1]-P[0][1]);if(d>m){m=d;k=i}}if(k){K[k]=1;st[0]=[0,k];st.push([k,n-1])}}
+  while(st.length){const [a,b]=st.pop(),A=P[a],B=P[b],dx=B[0]-A[0],dy=B[1]-A[1],l=dx*dx+dy*dy;let m=0,k=-1;for(let i=a+1;i<b;i++){let t=l?((P[i][0]-A[0])*dx+(P[i][1]-A[1])*dy)/l:0;t=t<0?0:t>1?1:t;const d=Math.hypot(A[0]+t*dx-P[i][0],A[1]+t*dy-P[i][1]);if(d>m){m=d;k=i}}if(m>tol&&k>0){K[k]=1;st.push([a,k],[k,b])}}
+  return P.filter((q,i)=>K[i])}
+// nodes where only two edges meet disappear, and short loose ends at junctions (left by the thinning) are taken away
+function bgTidy(G,short){
+  let E=G.E.slice();for(let pass=0;pass<3;pass++){const at=new Map(),put=(v,e)=>{const q=at.get(v);if(q)q.push(e);else at.set(v,[e])};for(const e of E){put(e.a,e);put(e.b,e)}
+    if(pass<2){const n=E.length,out=new Set();for(const e of E){const da=at.get(e.a).length,db=at.get(e.b).length;if(e.a!==e.b&&(da===1)!==(db===1)&&bgLen(e.p)<short(e.p[da===1?e.p.length-1:0])){const j=da===1?e.b:e.a;if(at.get(j).filter(q=>!out.has(q)).length>2)out.add(e)}}E=E.filter(e=>!out.has(e));if(out.size){at.clear();for(const e of E){put(e.a,e);put(e.b,e)}}if(E.length===n&&pass)break}
+    for(const [v,q] of at){if(q.length!==2||q[0]===q[1])continue;const [e,f]=q;if(e.a===e.b||f.a===f.b||e.dead||f.dead)continue;const P=e.b===v?e.p:e.p.slice().reverse(),R=f.a===v?f.p:f.p.slice().reverse(),a=e.b===v?e.a:e.b,b=f.a===v?f.b:f.a,m={a,b,p:P.slice(0,-1).concat(R.slice(P.length>2&&R.length>2?1:0))};e.dead=f.dead=true;E.push(m);for(const k of [a,b]){const z=at.get(k);if(z)for(let i=0;i<z.length;i++)if(z[i]===e||z[i]===f){z[i]=m;break}}}
+    E=E.filter(e=>!e.dead)}
+  return {V:G.V,E}}
+// pieces that go straight on through a junction become one line. Returns lists of points
+function bgRuns(E,look,maxA){
+  const at=new Map(),I=E.map(e=>({e,u:false})),dir=(P,end)=>{const Q=end?P.slice().reverse():P;let i=1;while(i<Q.length-1&&Math.hypot(Q[i][0]-Q[0][0],Q[i][1]-Q[0][1])<look)i++;return Math.atan2(Q[i][1]-Q[0][1],Q[i][0]-Q[0][0])};
+  I.forEach(o=>{for(const end of [0,1]){const v=end?o.e.b:o.e.a;(at.get(v)||at.set(v,[]).get(v)).push({o,end,d:dir(o.e.p,end)})}});const mate=new Map(),key=q=>q;
+  for(const L of at.values()){const C=[];for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){if(L[i].o===L[j].o)continue;let d=Math.abs(Math.abs(L[i].d-L[j].d)-Math.PI);if(d<maxA||L.length===2)C.push([d,L[i],L[j]])}C.sort((a,b)=>a[0]-b[0]);const u=new Set();for(const [,a,b] of C){if(u.has(a)||u.has(b))continue;u.add(a);u.add(b);mate.set(a,b);mate.set(b,a)}}
+  const ends=new Map();for(const L of at.values())for(const q of L){(ends.get(q.o)||ends.set(q.o,[]).get(q.o))[q.end]=q}const out=[];
+  for(const o of I){if(o.u)continue;o.u=true;let P=o.e.p.slice();for(let s=0;s<2;s++){let q=ends.get(o)[s?0:1];if(s)P.reverse();for(;;){const m=mate.get(q);if(!m||m.o.u)break;m.o.u=true;const R=m.end?m.o.e.p.slice().reverse():m.o.e.p;P=P.concat(R.slice(1));q=ends.get(m.o)[m.end?0:1]}}out.push(P)}
+  return out}
+// the edge of a mask as closed rings along the dots' sides, outer ones and holes
+function bgRings(M,w,h){
+  const nx=new Map(),W=w+1,add=(a,b)=>{const q=nx.get(a);if(q===undefined)nx.set(a,b);else if(Array.isArray(q))q.push(b);else nx.set(a,[q,b])};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!M[y*w+x])continue;const a=y*W+x;if(!y||!M[(y-1)*w+x])add(a,a+1);if(x===w-1||!M[y*w+x+1])add(a+1,a+W+1);if(y===h-1||!M[(y+1)*w+x])add(a+W+1,a+W);if(!x||!M[y*w+x-1])add(a+W,a)}
+  const out=[];while(nx.size){const s=nx.keys().next().value;let p=s,pr=0;const R=[];for(;;){R.push([p%W,Math.floor(p/W)]);const q=nx.get(p);let t;if(Array.isArray(q)){const d=p-pr;let i=q.findIndex(v=>v-p!==d&&Math.abs(v-p)!==Math.abs(d));if(i<0)i=0;t=q.splice(i,1)[0];if(q.length===1)nx.set(p,q[0])}else{t=q;nx.delete(p)}if(t===undefined)break;pr=p;p=t;if(p===s)break}R.push(R[0].slice());out.push(R)}
+  return out}
+const bgArea=R=>{let a=0;for(let i=1;i<R.length;i++)a+=R[i-1][0]*R[i][1]-R[i][0]*R[i-1][1];return a/2};
+// steps of single dots become slanted lines: middle points of the sides, then as few points as possible
+function bgSoft(R,tol){const Q=[];for(let i=1;i<R.length;i++)Q.push([(R[i-1][0]+R[i][0])/2,(R[i-1][1]+R[i][1])/2]);if(Q.length<3)return R;Q.push(Q[0].slice());return bgDP(Q,tol)}
+// stairs: five or more equal lines side by side, 0.2 to 0.45 m apart. S: straight pieces [x0,y0,x1,y1] in dots, ppm dots per metre -> [{p:4 corners,n}]
+function bgStairs(S,ppm){
+  const out=[],B=new Map();for(const s of S){const l=Math.hypot(s[2]-s[0],s[3]-s[1]);if(l<.6*ppm||l>6*ppm)continue;let a=Math.atan2(s[3]-s[1],s[2]-s[0]);if(a<0)a+=Math.PI;const k=Math.round(a/(Math.PI/90))%90;for(const j of [k,(k+1)%90])(B.get(j)||B.set(j,[]).get(j)).push({s,l,a})}const took=new Set();
+  for(const [k,L] of [...B].sort((a,b)=>b[1].length-a[1].length)){if(L.length<5)continue;const A=(k-.5)*Math.PI/90,c=Math.cos(A),n=Math.sin(A);const Q=L.filter(q=>!took.has(q.s)).map(q=>{const u=q.s[0]*c+q.s[1]*n,v=q.s[2]*c+q.s[3]*n;return {q,lo:Math.min(u,v),hi:Math.max(u,v),o:-(q.s[0]+q.s[2])/2*n+(q.s[1]+q.s[3])/2*c}}).sort((a,b)=>a.o-b.o);const u=new Set();
+    for(let i=0;i<Q.length;i++){if(u.has(i))continue;const R=[i];let st=0;for(let j=i+1;j<Q.length;j++){if(u.has(j))continue;const l=Q[R[R.length-1]],d=Q[j].o-l.o;if(d>.47*ppm)break;if(d<.17*ppm)continue;const ov=Math.min(l.hi,Q[j].hi)-Math.max(l.lo,Q[j].lo);if(ov<.75*Math.max(l.hi-l.lo,Q[j].hi-Q[j].lo))continue;if(st&&Math.abs(d-st)>Math.max(1.6,.16*st))continue;st=st?(st*(R.length-1)+d)/R.length:d;R.push(j)}
+      if(R.length<5)continue;for(const j of R){u.add(j);took.add(Q[j].q.s)}const f=v=>v.sort((a,b)=>a-b)[v.length>>1],lo=f(R.map(j=>Q[j].lo)),hi=f(R.map(j=>Q[j].hi)),o0=Q[R[0]].o-st/2,o1=Q[R[R.length-1]].o+st/2,X=(t,o)=>[t*c-o*n,t*n+o*c];out.push({p:[X(lo,o0),X(hi,o0),X(hi,o1),X(lo,o1)],n:R.length})}}
+  return out}
+const bgIn=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if((P[i][1]>y)!==(P[j][1]>y)&&x<(P[j][0]-P[i][0])*(y-P[i][1])/(P[j][1]-P[i][1])+P[i][0])c=!c;return c};
+// Walls in a floor plan. dark: mask, ppm: dots per metre. o: {min: thinnest wall in m, hol: also walls drawn as two lines, sq: right angles, win: close windows, st: stairs}
+// -> {walls:[{p,out,z}],stairs,pillars:[{x,y,r,sq}],blocks:[rings],hol: walls are drawn hollow}
+function bgWalls(dark,w,h,ppm,o){
+  const min=o.min*ppm,r=Math.max(1,min/2),max=.62*ppm;let M=dark,stairs=[];
+  const solid=bgOpening(dark,w,h,r);let nd=0,ns=0;for(let i=0;i<dark.length;i++){nd+=dark[i];ns+=solid[i]}
+  if(o.st||o.hol){const T=new Uint8Array(w*h);for(let i=0;i<T.length;i++)T[i]=dark[i]&&!solid[i]?1:0;if(o.st){const G=bgTidy(bgGraph(bgThin(T,w,h),w,h),()=>3),S=[];for(const P of bgRuns(G.E,.2*ppm,.12)){const Q=bgDP(P,Math.max(1.3,.02*ppm));for(let i=1;i<Q.length;i++)S.push([...Q[i-1],...Q[i]])}stairs=bgStairs(S,ppm)}}
+  if(o.hol){M=dark.slice();const D=bgDist(bgNot(dark),w,h,false),q=(max/2)**2,lo=(.012*ppm)**2;bgPieces(dark,w,h,0,false,(L,n,b,e)=>{if(e)return;let m=0,k=0;for(const i of L)if(D[i]>m){m=D[i];k=i}if(m>q||m<lo&&Math.max(b[2]-b[0],b[3]-b[1])>.5*ppm)return;const x=k%w,y=Math.floor(k/w);if(stairs.some(s=>bgIn(s.p,x,y)||bgIn(s.p,(b[0]+b[2])/2,(b[1]+b[3])/2)))return;for(const i of L)M[i]=1})}
+  let T=M===dark?solid:bgOpening(M,w,h,r);for(const s of stairs)if(M!==dark){const X=s.p.map(p=>p[0]),Y=s.p.map(p=>p[1]);for(let y=Math.max(0,Math.floor(Math.min(...Y)));y<=Math.min(h-1,Math.max(...Y));y++)for(let x=Math.max(0,Math.floor(Math.min(...X)));x<=Math.min(w-1,Math.max(...X));x++)if(T[y*w+x]&&!solid[y*w+x]&&bgIn(s.p,x,y))T[y*w+x]=0}
+  // solid blocks thicker than any wall: their outline
+  const blocks=[],big=bgOpening(T,w,h,.42*ppm);bgPieces(big,w,h,1,false,(L,n,b)=>{if(n<.6*ppm*ppm){for(const i of L)big[i]=0;return}const X=b[2]-b[0]+3,Y=b[3]-b[1]+3,m=new Uint8Array(X*Y);for(const i of L)m[(Math.floor(i/w)-b[1]+1)*X+i%w-b[0]+1]=1;blocks.push(bgRings(m,X,Y).filter(q=>Math.abs(bgArea(q))>.05*ppm*ppm).map(q=>bgSoft(q,Math.max(1.5,.05*ppm)).map(p=>[p[0]+b[0]-1,p[1]+b[1]-1])))});
+  if(blocks.length){T=T.slice();for(let i=0;i<T.length;i++)if(big[i])T[i]=0;T=bgOpening(T,w,h,r)}
+  const pillars=[];bgPieces(T,w,h,1,true,(L,n,b)=>{const X=b[2]-b[0]+1,Y=b[3]-b[1]+1,m=Math.max(X,Y);if(m<1.25*ppm&&m<1.6*Math.min(X,Y)&&n/X/Y>.62){let k=0;for(const i of L)k+=dark[i];if(k>.88*n&&m>=.18*ppm&&m>=min*1.1)pillars.push({x:(b[0]+b[2])/2+.5,y:(b[1]+b[3])/2+.5,r:m/2,sq:n/X/Y>.9});for(const i of L)T[i]=0}});
+  const D=bgDist(T,w,h,true),dt=p=>{const x=Math.round(p[0]),y=Math.round(p[1]);return x<0||y<0||x>=w||y>=h?0:Math.sqrt(D[y*w+x])};
+  const G=bgTidy(bgGraph(bgThin(T,w,h),w,h),p=>1.6*dt(p)+2),inT=(x,y)=>{x=Math.round(x);y=Math.round(y);return x>=0&&y>=0&&x<w&&y<h&&T[y*w+x]};
+  const deg=new Map();for(const e of G.E)for(const v of [e.a,e.b])deg.set(v,(deg.get(v)||0)+1);
+  // thinning shortens the ends: grow them to where the wall stops. The last dots at an end often bend, so the direction comes from further in
+  for(const e of G.E)for(const end of [0,1]){if(deg.get(end?e.b:e.a)!==1)continue;let P=end?e.p.slice().reverse():e.p.slice();const R=Math.max(2,...P.slice(0,Math.ceil(ppm)).map(dt)),L=bgLen(P);let k=0,s=0;if(L>3*R)while(k<P.length-2&&s<R){s+=Math.hypot(P[k+1][0]-P[k][0],P[k+1][1]-P[k][1]);k++}let j=k,t=0;while(j<P.length-1&&t<Math.max(3*R,.35*ppm)){t+=Math.hypot(P[j+1][0]-P[j][0],P[j+1][1]-P[j][1]);j++}
+    const d=[P[k][0]-P[j][0],P[k][1]-P[j][1]],l=Math.hypot(...d);if(l<1)continue;d[0]/=l;d[1]/=l;let q=0;while(q<s+2.5*R&&inT(P[k][0]+d[0]*(q+1),P[k][1]+d[1]*(q+1)))q++;P=[[P[k][0]+d[0]*(q+.5),P[k][1]+d[1]*(q+.5)],...P.slice(k)];e.p=end?P.reverse():P}
+  // whole pieces too short to be a wall (letters, arrows); a short one near a longer wall stays: the piece between two doors
+  {const up=new Map(),f=x=>{while(up.get(x)!==undefined&&up.get(x)!==x)x=up.get(x);return x};for(const e of G.E)up.set(f(e.a),f(e.b));const sum=new Map();for(const e of G.E)sum.set(f(e.a),(sum.get(f(e.a))||0)+bgLen(e.p));const long=G.E.filter(e=>sum.get(f(e.a))>1.5*ppm).flatMap(e=>bgDP(e.p,1).flatMap((p,i,A)=>{if(!i)return [p];const q=A[i-1],n=Math.ceil(Math.hypot(p[0]-q[0],p[1]-q[1])/ppm),o=[];for(let k=1;k<=n;k++)o.push([q[0]+(p[0]-q[0])*k/n,q[1]+(p[1]-q[1])*k/n]);return o}));
+    G.E=G.E.filter(e=>{const s=sum.get(f(e.a));if(s>1.5*ppm)return true;if(s<.2*ppm)return false;const m=e.p[e.p.length>>1];return s>2*dt(m)*1.3&&long.some(q=>e.p.some((p,i)=>(i===0||i===e.p.length-1)&&Math.hypot(p[0]-q[0],p[1]-q[1])<1.5*ppm))})}
+  let ws=0,wn=0;for(const e of G.E)for(const p of e.p){ws+=dt(p);wn++}const th=wn?2*ws/wn:min; // mean thickness
+  let E=G.E.map(e=>({a:e.a,b:e.b,p:bgDP(e.p,Math.max(1.2,Math.min(.3*th,.07*ppm)))}));
+  if(o.sq&&E.length)E=bgSquare(E,th,ppm);
+  let W=bgRuns(E,.3*ppm,.35).map(P=>bgDP(P,.6)).filter(P=>P.length>1&&bgLen(P)>.15*ppm);
+  // windows: two or more thin lines across the gap between two wall ends that face each other
+  const extra=[];if(o.win){const Z=[];W.forEach((P,i)=>{if(Math.hypot(P[0][0]-P[P.length-1][0],P[0][1]-P[P.length-1][1])<1)return;for(const end of [0,1]){const a=end?P[P.length-1]:P[0],b=end?P[P.length-2]:P[1],l=Math.hypot(a[0]-b[0],a[1]-b[1])||1;Z.push({a,d:[(a[0]-b[0])/l,(a[1]-b[1])/l]})}});const C=[],on=(x,y)=>{x=Math.round(x);y=Math.round(y);return x>=0&&y>=0&&x<w&&y<h&&dark[y*w+x]};
+    // ends that are a side of another wall (a window beside a cross wall)
+    const segs=W.flatMap(P=>P.slice(1).map((p,i)=>[P[i],p]));
+    for(let i=0;i<Z.length;i++){const A=Z[i];let best=null;for(let j=0;j<Z.length;j++){if(i===j)continue;const B=Z[j],u=[B.a[0]-A.a[0],B.a[1]-A.a[1]],t=u[0]*A.d[0]+u[1]*A.d[1],s=Math.abs(u[0]*A.d[1]-u[1]*A.d[0]);if(t<.25*ppm||t>6*ppm||s>.18*ppm+.3*th||A.d[0]*B.d[0]+A.d[1]*B.d[1]>-.95)continue;if(!best||t<best.t)best={t,b:B.a}}
+      for(const [p,q] of segs){const e=[q[0]-p[0],q[1]-p[1]],c=A.d[0]*e[1]-A.d[1]*e[0];if(Math.abs(c)<.5*Math.hypot(...e))continue;const u=[p[0]-A.a[0],p[1]-A.a[1]],t=(u[0]*e[1]-u[1]*e[0])/c,s=(u[0]*A.d[1]-u[1]*A.d[0])/c;if(s>=-.02&&s<=1.02&&t>.25*ppm+th/2&&t<6*ppm&&(!best||t<best.t-th))best={t,b:[A.a[0]+A.d[0]*t,A.a[1]+A.d[1]*t]}}
+      if(!best)continue;const n=Math.max(6,Math.ceil(best.t/(.12*ppm)));let ok=0,all=0;for(let k=1;k<n;k++){const x=A.a[0]+(best.b[0]-A.a[0])*k/n,y=A.a[1]+(best.b[1]-A.a[1])*k/n;let c=0,was=0;const R=th*.75+.04*ppm;for(let v=-R;v<=R;v+=.5){const q=on(x-A.d[1]*v,y+A.d[0]*v);if(q&&!was)c++;was=q}all++;if(c>=2)ok++}
+      if(ok>=.8*all){const k=[A.a,best.b];if(!extra.some(q=>Math.hypot(q[0][0]-k[1][0],q[0][1]-k[1][1])<2&&Math.hypot(q[1][0]-k[0][0],q[1][1]-k[0][1])<2))extra.push(k)}}}
+  // which walls have the outside on one side: flood from the edge of the picture, too wide for doorways
+  const walls=bgOutside(W,extra,w,h,ppm,th,min);
+  return {walls,stairs,pillars,blocks,hol:!o.hol&&nd>0&&ns/nd<.3,th:th/ppm}}
+// right angles: the building's main direction, and every line near it gets exactly that direction
+function bgSquare(E,th,ppm){
+  const H=new Float64Array(360);let tot=0;for(const e of E)for(let i=1;i<e.p.length;i++){const a=e.p[i-1],b=e.p[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.4*ppm)continue;let t=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;t=((t%90)+90)%90;H[Math.floor(t*4)%360]+=l;tot+=l}if(!tot)return E;
+  let k=0,m=0;for(let i=0;i<360;i++){let s=0;for(let j=-6;j<=6;j++)s+=H[(i+j+360)%360];if(s>m){m=s;k=i}}if(m<.45*tot)return E;let q=0,z=0;for(let j=-6;j<=6;j++){const v=H[(k+j+360)%360];q+=v*(j+.5);z+=v}const A=(k+q/z)/4*Math.PI/180,c=Math.cos(A),s=Math.sin(A);
+  // every point of every edge is a corner; the ends of edges are shared at the junctions
+  const X=[],node=new Map(),up=[[],[]],add=p=>{X.push([p[0]*c+p[1]*s,-p[0]*s+p[1]*c]);up[0].push(X.length-1);up[1].push(X.length-1);return X.length-1},f=(u,i)=>{while(u[i]!==i)i=u[i]=u[u[i]];return i},vt=(v,p)=>{if(!node.has(v))node.set(v,add(p));return node.get(v)};
+  const L=E.map(e=>{const n=e.p.length,I=e.p.map((p,i)=>i===0?vt(e.a,p):i===n-1?vt(e.b,p):add(p));return {e,I}}),dirOf=(a,b)=>{const u=X[b][0]-X[a][0],v=X[b][1]-X[a][1],l=Math.hypot(u,v);const lim=l>.6*ppm?.12:l>1.5*th?.2:0;return Math.abs(v)<=lim*l?1:Math.abs(u)<=lim*l?2:0};
+  for(const q of L){ // a rounded corner between two straight walls: their meeting point
+    for(let i=1;i+2<q.I.length;i++){const a=q.I[i],b=q.I[i+1],l=Math.hypot(X[a][0]-X[b][0],X[a][1]-X[b][1]);if(l>2*th+2)continue;const u=dirOf(q.I[i-1],a),v=dirOf(b,q.I[i+2]);if(u&&v&&u!==v){X[a]=u===1?[X[b][0],X[a][1]]:[X[a][0],X[b][1]];q.I.splice(i+1,1)}}}
+  const ws=X.map(()=>[0,0]);for(const q of L)for(let i=1;i<q.I.length;i++){const a=q.I[i-1],b=q.I[i],d=dirOf(a,b),l=Math.hypot(X[a][0]-X[b][0],X[a][1]-X[b][1]);if(!d)continue;const k=d===1?1:0;up[k][f(up[k],a)]=f(up[k],b);ws[a][k]+=l;ws[b][k]+=l}
+  for(const k of [0,1]){const S=new Map();X.forEach((p,i)=>{const r=f(up[k],i),q=S.get(r)||S.set(r,[0,0,0,0]).get(r),w=ws[i][k];q[0]+=p[k]*w;q[1]+=w;q[2]+=p[k];q[3]++});X.forEach((p,i)=>{const q=S.get(f(up[k],i));p[k]=q[1]?q[0]/q[1]:q[2]/q[3]})}
+  return L.map(q=>({a:q.e.a,b:q.e.b,p:q.I.map(i=>[X[i][0]*c-X[i][1]*s,X[i][0]*s+X[i][1]*c])})).filter(e=>bgLen(e.p)>.5)}
+function bgOutside(W,extra,w,h,ppm,th,min){
+  const f=Math.min(1,10/ppm),pad=Math.ceil(2.6*ppm*f)+2,X=Math.ceil(w*f)+2*pad,Y=Math.ceil(h*f)+2*pad,B=new Uint8Array(X*Y).fill(1),mark=(a,b)=>{const n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*f*2)+1;for(let i=0;i<=n;i++)B[Math.round((a[1]+(b[1]-a[1])*i/n)*f+pad)*X+Math.round((a[0]+(b[0]-a[0])*i/n)*f+pad)]=0};
+  for(const P of W)for(let i=1;i<P.length;i++)mark(P[i-1],P[i]);for(const [a,b] of extra)mark(a,b);const D=bgDist(B,X,Y,false);let x0=X,x1=0,y0=Y,y1=0;for(let i=0;i<B.length;i++)if(!B[i]){const x=i%X,y=(i-x)/X;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  let near=null,got=0;for(const R of [.68,1.25,2.4]){const r=R*ppm*f,F=new Uint8Array(X*Y),Q=[0];F[0]=1;while(Q.length){const p=Q.pop(),x=p%X;for(const q of [x?p-1:-1,x<X-1?p+1:-1,p-X,p+X])if(q>=0&&q<F.length&&!F[q]&&D[q]>r*r){F[q]=1;Q.push(q)}}
+    const N=bgDist(bgNot(F),X,Y,false);let c=0,n=0;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){n++;if(N[y*X+x]>(r+1.5)**2)c++}if(n&&c/n>got+.03){got=c/n;near=(x,y)=>{const q=N[Math.round(y*f+pad)*X+Math.round(x*f+pad)];return q<=(r+.7)**2}}}
+  const out=[],side=(a,b)=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!near||l<1e-6)return false;const n=[-(b[1]-a[1])/l,(b[0]-a[0])/l],d=.12*ppm+1/f;let u=0,v=0,k=Math.max(3,Math.ceil(l/(.4*ppm)));for(let i=0;i<k;i++){const t=(i+.5)/k,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;if(near(x+n[0]*d,y+n[1]*d))u++;if(near(x-n[0]*d,y-n[1]*d))v++}return Math.max(u,v)>=.5*k};
+  for(const [a,b] of extra)if(side(a,b))out.push({p:[a,b],out:true,win:true});
+  // long straight walls can be outside along one part only: they are looked at in pieces between their crossings with other walls
+  const cross=W.flatMap(P=>[P[0],P[P.length-1]]);
+  for(const P of W){let cur=null;for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!l)continue;const T=[0,1];for(const q of cross){const t=((q[0]-a[0])*(b[0]-a[0])+(q[1]-a[1])*(b[1]-a[1]))/l/l,d=Math.abs((q[0]-a[0])*(b[1]-a[1])-(q[1]-a[1])*(b[0]-a[0]))/l;if(d<th&&t*l>.8*ppm&&(1-t)*l>.8*ppm)T.push(t)}T.sort((x,y)=>x-y);
+      for(let k=1;k<T.length;k++){if((T[k]-T[k-1])*l<.02*ppm)continue;const p=[a[0]+(b[0]-a[0])*T[k-1],a[1]+(b[1]-a[1])*T[k-1]],q=[a[0]+(b[0]-a[0])*T[k],a[1]+(b[1]-a[1])*T[k]],o=side(p,q);if(cur&&cur.out===o)cur.p.push(q);else{cur={p:[p,q],out:o};out.push(cur)}}}}
+  // a window goes into the walls on both sides of it
+  for(let go=true;go;){go=false;for(let i=0;i<out.length&&!go;i++)if(out[i].out)for(let j=0;j<out.length;j++){if(i===j||!out[j].out||!(out[i].win||out[j].win))continue;const A=out[i].p,B=out[j].p,e=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<.2*ppm;let n=null;if(e(A[A.length-1],B[0]))n=[...A,...B];else if(e(A[A.length-1],B[B.length-1]))n=[...A,...B.slice().reverse()];else if(e(A[0],B[0]))n=[...A.slice().reverse(),...B];else if(e(A[0],B[B.length-1]))n=[...B,...A];if(!n)continue;out[i]={p:n,out:true,win:out[i].win&&out[j].win};out.splice(j,1);go=true;break}}
+  return out.map(q=>{let P=bgDP(q.p,.9);const z=P.length>3&&Math.hypot(P[0][0]-P[P.length-1][0],P[0][1]-P[P.length-1][1])<.05*ppm+1;return {p:P,out:q.out,z}}).filter(q=>bgLen(q.p)>.15*ppm)}
+// dark dots of a picture (RGBA). The limit lies between paper and ink (Otsu), so grey scans work too
+function bgDark(D,n){const H=new Float64Array(256),g=new Uint8Array(n);for(let i=0;i<n;i++){const v=(D[4*i]*77+D[4*i+1]*150+D[4*i+2]*29)>>8;g[i]=v;H[v]++}let s=0;for(let i=0;i<256;i++)s+=i*H[i];let a=0,b=0,m=0,t=128;for(let i=0;i<256;i++){a+=H[i];if(!a||a===n)continue;b+=i*H[i];const d=b/a-(s-b)/(n-a),v=a*(n-a)*d*d;if(v>m){m=v;t=i}}t=Math.min(200,Math.max(70,t));const o=new Uint8Array(n);for(let i=0;i<n;i++)o[i]=g[i]<=t?1:0;return o}
 // ================= A NEW, EMPTY MAP =================
 // Any of the IOF's four sets, without anything drawn. The map is made as an .omap file with every symbol of the set and opened like any other
 // file. Its size stands in the notes (NW_NOTE), since a map without objects has none. With a place it also gets UTM coordinates and magnetic north up.
@@ -7558,9 +8144,9 @@ async function nwName(nm){
   let n=nm;for(let i=2;await used(n);i++)n=nm+' '+i;return n}
 async function nwOpen(){
   await iofReady;if(!IOF){toast('The symbol sets could not be read');return}
-  NW=NW||{set:'isom',scale:0,w:0,h:0,at:'',name:''};const B=$('nwb'),shut=()=>$('nw').classList.remove('on');
+  NW=NW||{set:'isom',scale:0,w:0,h:0,at:'',name:''};const B=$('nwb'),shut=()=>$('nw').classList.remove('on');if(bgWait&&$('nw').classList.contains('on')===false&&bgWait.seen)bgWait=null;if(bgWait)bgWait.seen=1;
   const draw=()=>{const K=NW_KIND[NW.set],keep=B.scrollTop;if(!K[1].includes(NW.scale))NW.scale=K[2];
-    B.innerHTML='<h3>New map</h3><div class="ks" role="radiogroup" aria-label="Symbols">'+IOF_ORD.map(k=>'<button role="radio" data-k="'+k+'" aria-checked="'+(k===NW.set)+'"'+(k===NW.set?' class="on"':'')+'>'+NW_KIND[k][0]+'<small>'+esc(IOF[k].name)+'</small></button>').join('')+'</div>'
+    B.innerHTML='<h3>New map</h3>'+(bgWait?'<div class="note" style="padding:0 0 10px"></div>':'')+'<div class="ks" role="radiogroup" aria-label="Symbols">'+IOF_ORD.map(k=>'<button role="radio" data-k="'+k+'" aria-checked="'+(k===NW.set)+'"'+(k===NW.set?' class="on"':'')+'>'+NW_KIND[k][0]+'<small>'+esc(IOF[k].name)+'</small></button>').join('')+'</div>'
       +'<label for="nw_n">Name</label><input id="nw_n" maxlength="80" placeholder="New map" style="width:100%">'
       +'<label for="nw_s">Scale</label><select id="nw_s">'+K[1].map(s=>'<option value="'+s+'">1:'+String(s).replace(/(\d)(?=\d{3}$)/,'$1 ')+'</option>').join('')+'</select>'
       +'<label for="nw_w">Size of the area</label><div class="nr"><input id="nw_w" type="number" min="50" max="30000" inputmode="numeric" aria-label="Metres from west to east" placeholder="'+K[3][0]+'"><span>×</span><input id="nw_h" type="number" min="50" max="30000" inputmode="numeric" aria-label="Metres from south to north" placeholder="'+K[3][1]+'"><span>m</span></div>'
@@ -7568,16 +8154,16 @@ async function nwOpen(){
       +'<div class="warn" id="nw_e"></div><div class="rb" style="margin-top:14px"><button class="btn" id="nw_ok">Start with an empty map</button></div>'
       +(NW.set==='isom'?'<div class="rb" style="margin-top:8px"><button class="btn sec" id="nw_g">Make it from laser data…</button></div><div class="note" style="padding:6px 0 0">Laser data (.laz) gives you a first draft of the map to correct.</div>':NW.set==='isinom'?'<div class="note" style="padding:8px 0 0"><b>Beta.</b> Draw all floors beside each other on this one map, turned the same way and in the same scale. Stairs up (1206) and stairs down (1207) at the same place on two floors are then linked by themselves, shown with a dashed line. You can also link stairs yourself with the symbol 1299.</div><div class="warn">Routes and times cannot be trusted: they are guesses so far. Some sizes and colours of the symbols are estimates too, so do not print a competition map with them.</div>':'<div class="note" style="padding:8px 0 0">Making a map from laser data works only with the forest symbols so far.</div><div class="warn">Routes and times cannot be trusted on this kind of map yet: they are only made for the forest.</div>')
       +'<div class="rb" style="margin-top:8px"><button class="btn sec" id="nw_x" style="margin-left:auto;padding:10px 20px">Cancel</button></div>';
-    B.scrollTop=keep;$('nw_n').value=NW.name;$('nw_s').value=NW.scale;$('nw_w').value=NW.w||'';$('nw_h').value=NW.h||'';$('nw_a').value=NW.at;
+    if(bgWait)B.querySelector('.note').textContent='“'+bgWait[0].name+'” is something to draw from. Choose which kind of map to draw on top of it.';B.scrollTop=keep;$('nw_n').value=NW.name;$('nw_s').value=NW.scale;$('nw_w').value=NW.w||'';$('nw_h').value=NW.h||'';$('nw_a').value=NW.at;
     const say=()=>{const a=nwAt(NW.at),T=$('nw_t');if(a){const z=nwZone(a[0],a[1]),q=nwNorth(a[0],a[1],z);T.textContent='UTM zone '+z+'. Magnetic north is up, '+Math.abs(q.griv).toFixed(1)+'° '+(q.griv<0?'west':'east')+' of the grid.'}else T.textContent=a===null?'Two numbers in degrees, such as 55.6761, 12.5683.':'Copy the coordinates of the place from a map on your phone or computer. Then the map gets real coordinates and magnetic north, which a height model and laser data need. It cannot be added later in RouteLab.'};say();
     B.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{NW.set=b.dataset.k;NW.scale=0;draw();B.querySelector('[data-k].on').focus()});
     $('nw_n').oninput=e=>{NW.name=e.target.value};$('nw_s').onchange=e=>{NW.scale=+e.target.value};$('nw_w').oninput=e=>{NW.w=+e.target.value};$('nw_h').oninput=e=>{NW.h=+e.target.value};$('nw_a').oninput=e=>{NW.at=e.target.value;say()};
-    $('nw_x').onclick=shut;if($('nw_g'))$('nw_g').onclick=()=>{shut();gnOpen()};
+    $('nw_x').onclick=()=>{bgWait=null;shut()};if($('nw_g'))$('nw_g').onclick=()=>{shut();gnOpen()};
     $('nw_ok').onclick=async()=>{const at=nwAt(NW.at),w=NW.w||K[3][0],h=NW.h||K[3][1],E=$('nw_e');if(at===null){E.textContent='The middle of the map was not understood. Write it like 55.6761, 12.5683, or leave it empty.';return}if(!(w>=50&&h>=50&&w<=30000&&h<=30000)){E.textContent='The area must be between 50 and 30 000 m on each side.';return}
       $('nw_ok').disabled=true;const nm=await nwName((NW.name.trim()||'New map').replace(/[\\/:*?"<>|]+/g,' ').trim()),t=nwOmap({set:NW.set,scale:NW.scale,w,h,at});shut();NW=null;
-      await openAny(new File([t],nm+'.omap'),!$('stage').classList.contains('on'))}};
+      const wait=bgWait;bgWait=null;await openAny(new File([t],nm+'.omap'),!$('stage').classList.contains('on'));if(wait&&MD){if(mode!=='m')setMode('m');await new Promise(r=>setTimeout(r,300));await bgAdd(wait)}}};
   draw();$('nw').classList.add('on')}
-$('nw').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')$('nw').classList.remove('on')});
+$('nw').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){bgWait=null;$('nw').classList.remove('on')}});
 // ---- the map as .ocd: the objects are put on an empty OCAD 12 file with the whole symbol set, and that is saved as any other .ocd ----
 const nwCan=()=>!!(IOF&&MD&&mapKind==='omap'&&MD.iof&&MD.iof.spec);
 function nwBlank(){ // header, one empty block each for texts, symbols and objects, and the text with the scale and place
@@ -7788,7 +8374,8 @@ window.__nw={open:nwOpen,omap:nwOmap,ocd:nwOcd,utm:nwUtm,north:nwNorth,at:nwAt,z
 window.__gen={get s(){return GN},open:gnOpen,files:gnFiles,make:gnMake,add:()=>gnAdd(GN.res),ll:gnLL,q:gnOsmQ};
 setMapTab(mtTab);
 window.__ski={dbg:()=>{buildAN();const N=buildPNet();return {join:N.adj.some(e=>e.length>4)}},routes:(a,b)=>autoRoutes(a,b,()=>true),analyse:pts=>analyse({pts,net:0}),cls:SK_CLS,run:skRun};
-window.__mt={kind:runKind,setFW:O=>{FW={...FW,objs:O,next:O.length+1};AN=null;mtSync()},iof:{get IOF(){return IOF},get:iofGet,list:iofList,plan:iofPlan,rec:iofRec,own:iofOwn},get MD(){return MD},get tool(){return {t:mtTool,how:mtHow(),meas:mtMeas,hid:[...mtColHid]}},get FW(){return FW},get sel(){return mtSel},set sel(v){mtSel=v;mtRefresh()},get draft(){return mtDraft},get scans(){return mtScans},get pairs(){return mtPairs},get msg(){return mtMsg},choose:mtChoose,bytes:()=>mapBytes(),out:()=>mapOut().data,scr:(x,y)=>mapToScreen(x,y),view:v=>setView(v,true),flat:flatOf,move:mtMove,unc:mtUncAll,info:()=>mtInfo,sheetPdf:mtSheetPdf,frame:f=>{mtFrame=f;mtRefresh()},frameBox:()=>mtFrameBox(),marks:mtFindMarks,flush:mtFlush,dirty:()=>mtDirty(),del:r=>{mtSel=r;mtDelSel()},art:o=>MD.art(o),flip:()=>flipSum,setMode,sum:()=>mtSum(),geoj:()=>mtGeoJson(),dem:()=>DEM,name:()=>fileName};
+window.__bg={take:bgTake,add:bgAdd,read:bgRead,walls:bgWalls,find:bgFind,wadd:bgWAdd,start:bgStart,end:bgEnd,xy:bgXY,epsg:bgEpsg,ll:bgLL,en:bgEN,dxf:bgDxf,get P(){return bgP},get W(){return bgW},get list(){return bgAll()}};
+window.__mt={undo:()=>mtUndo(),geo:mtGeo,get k(){return AN_k()},area:o=>flatOf(o).area*AN_k()**2,scansDraw:()=>{mtDrawScans();mtRefresh()},kind:runKind,setFW:O=>{FW={...FW,objs:O,next:O.length+1};AN=null;mtSync()},iof:{get IOF(){return IOF},get:iofGet,list:iofList,plan:iofPlan,rec:iofRec,own:iofOwn},get MD(){return MD},get tool(){return {t:mtTool,how:mtHow(),meas:mtMeas,hid:[...mtColHid]}},get FW(){return FW},get sel(){return mtSel},set sel(v){mtSel=v;mtRefresh()},get draft(){return mtDraft},get scans(){return mtScans},get pairs(){return mtPairs},get msg(){return mtMsg},choose:mtChoose,bytes:()=>mapBytes(),out:()=>mapOut().data,scr:(x,y)=>mapToScreen(x,y),view:v=>setView(v,true),flat:flatOf,move:mtMove,unc:mtUncAll,info:()=>mtInfo,sheetPdf:mtSheetPdf,frame:f=>{mtFrame=f;mtRefresh()},frameBox:()=>mtFrameBox(),marks:mtFindMarks,flush:mtFlush,dirty:()=>mtDirty(),del:r=>{mtSel=r;mtDelSel()},art:o=>MD.art(o),flip:()=>flipSum,setMode,sum:()=>mtSum(),geoj:()=>mtGeoJson(),dem:()=>DEM,name:()=>fileName};
 })();
 </script>
 </body>

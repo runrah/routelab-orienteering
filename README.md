@@ -6,7 +6,7 @@ Use it at **https://routelab-orienteering.org**.
 
 RouteLab opens Condes `.wcd`, OCAD `.ocd` and OpenOrienteering Mapper `.omap` files, also a map and its courses in two files, and has three tabs:
 
-- **Map:** start an empty map (forest, sprint, mountain bike, ski or indoor), draw and correct the map, print field sheets, trace scans, and make a draft map from laser data (`.laz`).
+- **Map:** start an empty map (forest, sprint, mountain bike, ski or indoor), draw and correct the map, lay pictures, PDF, DXF, SHP and other files under it and trace them (with help finding walls in floor plans), print field sheets, trace scans, and make a draft map from laser data (`.laz`).
 - **Courses:** set courses, control descriptions, relays, printing, and a check for counterflow, crowded controls and shared legs.
 - **Routes:** draw or find route choices leg by leg, with length, climb, estimated time and height profile.
 

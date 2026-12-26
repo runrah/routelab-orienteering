@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "buffer": "^6.0.3",
-    "ocad2geojson": "^2.1.23"
+    "ocad2geojson": "^2.1.23",
+    "pdfjs-dist": "6.5.438",
+    "utif2": "4.1.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

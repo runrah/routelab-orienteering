@@ -1,5 +1,6 @@
 // Bundles entry.js and puts it in app.src.html in place of /*BUNDLE*/. Writes
 //   dist/index.html  the whole app in one file
+//   dist/lib/        the readers for PDF and TIFF, loaded only when such a file is opened
 //   dist/site/       the website: the same app, with a web app manifest, icons, a link to the source and the licences
 import { build } from 'esbuild'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -32,6 +33,15 @@ mkdirSync(root + 'dist', { recursive: true })
 writeFileSync(root + 'dist/index.html', app)
 console.log('dist/index.html written')
 
+// ---- lib/: pdf.js (the build for older browsers too) and UTIF, next to the page ----
+rmSync(root + 'dist/lib', { recursive: true, force: true })
+mkdirSync(root + 'dist/lib/wasm', { recursive: true })
+const PDFJS = root + 'node_modules/pdfjs-dist/'
+for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) cpSync(PDFJS + 'legacy/build/' + f, root + 'dist/lib/' + f)
+for (const f of ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm']) cpSync(PDFJS + 'wasm/' + f, root + 'dist/lib/wasm/' + f)
+cpSync(PDFJS + 'standard_fonts', root + 'dist/lib/fonts', { recursive: true })
+const utif = await build({ absWorkingDir: root, stdin: { contents: "import U from 'utif2'; export default U", resolveDir: root }, bundle: true, minify: true, format: 'esm', platform: 'browser', metafile: true, outfile: 'dist/lib/utif.mjs', logLevel: 'warning' })
+
 // ---- website ----
 const attr = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 let page = once(app, '<title>RouteLab</title>', `<title>RouteLab</title>
@@ -44,11 +54,12 @@ page = once(page, 'Everything runs on your device. The file is never uploaded.</
   <p style="font-size:12px">Free and <a href="${attr(SOURCE)}" style="color:inherit">open source</a> · <a href="licences.txt" style="color:inherit">licences</a></p>`)
 rmSync(root + 'dist/site', { recursive: true, force: true })
 cpSync(root + 'site', root + 'dist/site', { recursive: true })
+cpSync(root + 'dist/lib', root + 'dist/site/lib', { recursive: true })
 writeFileSync(root + 'dist/site/index.html', page)
 
 // The licence of RouteLab and of every package that ended up in the bundle
-const pkgs = new Set()
-for (const f of Object.keys(out.metafile.outputs).flatMap(o => Object.keys(out.metafile.outputs[o].inputs))) {
+const pkgs = new Set(['node_modules/pdfjs-dist'])
+for (const f of [out, utif].flatMap(b => Object.values(b.metafile.outputs).flatMap(o => Object.keys(o.inputs)))) {
   const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(f)
   if (m) pkgs.add(m[1])
 }
@@ -73,7 +84,11 @@ for (const dir of [...pkgs].sort()) {
   const file = readdirSync(root + dir).find(n => /^licen[cs]e/i.test(n))
   const lic = typeof p.license === 'string' ? p.license : JSON.stringify(p.license || p.licenses || 'unknown')
   const text = lic.startsWith('AGPL') ? 'Full text at the end.' : file ? readFileSync(root + dir + '/' + file, 'utf8').trim() : '(no licence file in the package)'
-  parts.push(`${p.name} ${p.version}\nLicence: ${lic}\n\n${text}`)
+  let more = ''
+  if (p.name === 'pdfjs-dist') // the parts of pdf.js that come from others
+    for (const [d, re] of [['wasm', /^LICENSE_(JBIG2|OPENJPEG|QCMS|PDFJS_JBIG2|PDFJS_OPENJPEG|PDFJS_QCMS)$/], ['standard_fonts', /^LICENSE/]])
+      for (const n of readdirSync(PDFJS + d).filter(n => re.test(n))) more += `\n\n---- ${d}/${n} ----\n\n` + readFileSync(PDFJS + d + '/' + n, 'utf8').trim()
+  parts.push(`${p.name} ${p.version}\nLicence: ${lic}\n\n${text}${more}`)
 }
 parts.push(readFileSync(root + 'LICENSE', 'utf8').trim())
 writeFileSync(root + 'dist/site/licences.txt', parts.join('\n\n' + '='.repeat(80) + '\n\n') + '\n')

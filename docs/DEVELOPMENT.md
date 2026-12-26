@@ -163,6 +163,17 @@ Keys keep the app's old name, `wcdviewer`, so that saved work still opens.
 - Routes after a map edit: `mtChanged` works out all numbers again. `mtDiff` gives boxes around what changed, and `staleLegs` queues the legs whose search area (`autoMargin`) meets one, when they have automatic routes or had none that was passable. `edWork` searches them in the background; it waits while the Map tab is open. Drawn routes keep their line. The switch Live (Courses tab) turns this off too.
 - Boxes not searched yet are kept in `localStorage` (`wcdviewer.refind.<file>`), so that closing the page leaves no old routes behind. `rtSwap` puts the new routes into every undo step of the Routes tab; an undo step of the Courses tab knows how many changes the map had (`g`) and queues what came later.
 
+## Backgrounds to draw from
+
+The block "BACKGROUNDS TO DRAW FROM" in `app.src.html` (functions `bg…`) lays files under the map in the Map tab. The files stay in the browser (IndexedDB, with the scans, per map) and are never part of the saved map or of a version.
+
+- **Reading:** pictures, TIFF and GeoTIFF (UTIF), PDF (pdf.js), SVG, DXF, SHP with DBF and PRJ, GeoJSON, KML/KMZ, GPX, world files, and `.zip` with any of them. DWG is not read: the app asks for DXF. `lib/` holds pdf.js and UTIF next to the page, 3.2 MB, and is loaded only when such a file is opened. The PDF worker runs in the page itself (`globalThis.pdfjsWorker`), because an artifact may refuse a worker.
+- **Two kinds:** a picture, or vector data in layers (`s.v.L`). Lines of a PDF are read as vector data too, so its lines can be snapped to and drawn.
+- **Placing:** files with known coordinates go in place when the map has coordinates: UTM, DKTM, Kp2000, SWEREF 99, web Mercator and degrees. Others are placed by hand: move, turn, size, matching places, a known distance, or the scale of the drawing (read from the text of the PDF when it is there).
+- **Drawing:** "Draw as…" makes a whole layer into objects. Trace (K) takes the line or area at the pointer: vector data as it is, pictures by colour (`bgFill`, `bgFollow`). Snap also catches the background.
+- **Walls:** `bgWalls` works on a raster. Solid walls: what is thick enough. "Walls are two lines": the narrow rooms between two lines are filled. The middle lines (`bgGraph`) become walls, straight and at right angles when chosen; windows are closed, doorways stay open; stairs are found as rows of parallel lines; small filled dots are pillars. What borders the outside (`bgOutside`) is an outer wall. The result is a preview, and one step of undo.
+- **Limits:** tried on made-up plans only. The program cannot see which way stairs lead (all become 1206, up), and door arcs, furniture and measurement lines can turn into walls or gaps.
+
 ## Impassable things
 
 - A symbol whose number is unknown counts as impassable when its name in the map's own symbol list says so (`namedBar`): the same number can be a barrier on one map and only drawing on another. Not for ISOM 2000 maps.
@@ -214,6 +225,7 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `t12.js map set tag` draws every symbol of an IOF set, saves, opens again and takes a picture before and after. `t13.js map pc|phone tag` chooses sets, searches and draws.
 - `t14.js map.ocd courses.ocd pc|phone tag` opens a map and an OCAD course setting project of the same area together, again, and one after the other.
 - `t18.js pc|phone [set]` makes new maps, draws every symbol, saves and opens `.omap` and `.ocd`, and lays a picture on an empty map. It needs no map of your own.
+- `t26.js pc|phone folder` backgrounds: every file type, placing, tracing, walls. `python3 make_bg.py folder` makes its made-up files first (needs Pillow, numpy, reportlab, ezdxf, pyshp and pyproj). It needs no map of your own.
 - `t3.js` takes a `_RouteLab.zip` from AutOmap. `t4.js` makes a field sheet and reads it back from a simulated scan and photo, and needs `pdftoppm` and Python with Pillow and numpy.
 - `t15.js map.wcd pc|phone 1..6` routes after a map change. `t16.js map.wcd isom|issprom|ismtbom|isskiom|map|routes` impassable symbols and barriers.
 - `t22.js pc|phone` indoor routes on a made-up building with three floors: linking stairs, doors, corners, one-way passages, warnings, PDF (needs `pdftoppm`), saving. It needs no map of your own.
