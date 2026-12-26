@@ -221,6 +221,7 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `t24.js pc|phone` sprint routes on a made-up town. It needs no map of your own.
 - `t21.js pc|phone` the warning on sprint, mountain bike and ski maps. It needs no map of your own.
 - `t28.js [page]` the start screen on short phone screens: everything can be reached with a finger (needs no map).
+- `t27.js map pc|phone` the RouteLab logo on prints (needs `pdftotext`).
 - `mapper.sh` takes a screenshot of a file opened in OpenOrienteering Mapper.
 - In the browser, `window.__wcdTest`, `window.__dem` and `window.__mt` give tests access to the app.
 
@@ -232,6 +233,7 @@ CHROME=/path/to/chrome node t2.js /path/to/map.wcd name
 - `items` are title, course and class, scale, scale bar, texts, pictures and north arrow, each with its own typeface, size, colour and place. Texts may hold fields such as `{course}` (`LY_FLD`). What an item does not set comes from the layout.
 - Pictures are kept once per device in IndexedDB (`wcdviewer.pics`) under the hash of their content; a layout holds the hash. `lyPicsOut` and `lyPicsTake` send them along with versions and routes files. `lyPicPdf` keeps a simple `.svg` as vector graphics and prints others as pictures.
 - `lyJobs(co)` gives the pages of a course, one for each layout its classes use. `lyFrame` finds the print area: the place chosen by dragging (`own[course].a`, else `a`), or the middle of the course, moved aside when the descriptions would cover a control. `lyPage` puts course, items and descriptions on the page.
+- The RouteLab logo (`mark`) is an item like the others: `markDraw` draws the logo of the start page with the name and the address. Without a place of its own, `markAt` puts it in a corner of the map, the lower ones first, away from the course, the descriptions and the texts. New layouts have it, and `lyClean` gives it once to layouts from before it existed (`mk`), so one that was taken off stays off. Without layouts the switch in the print window decides (`prLogo`, kept on the device). Description sheets and field sheets do not have it.
 - Places are measured from the nearest edges of the page (`lyPin`, `lyAt`), so they still fit on another paper size.
 - `openLayouts` is the window. Its preview runs the same `lyPage` as the PDF; `pdfShow` draws the pen's PDF commands on a canvas. A new command in `pdfPen` must be added there too. All changes in one visit are one step for undo.
 - The typefaces are the PDF's standard ones (`PDF_FONT`), which are not embedded.
