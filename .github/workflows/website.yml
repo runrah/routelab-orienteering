@@ -1,4 +1,5 @@
-# Builds the website from main and puts it on GitHub Pages.
+# O-Studio lives in https://github.com/runrah/o-studio and at https://o-studio.app. This repository only keeps the old address
+# routelab-orienteering.org: moved/ is its front page, and the app as it was stays under /old/ for work saved in browsers there.
 # Does nothing while the repository is private. Needs Settings > Pages > Source: GitHub Actions.
 name: Website
 on:
@@ -27,10 +28,10 @@ jobs:
       - run: npm run build
         env:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
-      - run: npm run generator
+      - run: cp -r moved out && mv dist/site out/old
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: dist/site
+          path: out
       - id: deployment
         uses: actions/deploy-pages@v4

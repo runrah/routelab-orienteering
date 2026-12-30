@@ -1,3 +1,5 @@
+**O-Studio has moved: the code is at [runrah/o-studio](https://github.com/runrah/o-studio), the program at [o-studio.app](https://o-studio.app).** This repository only keeps the old address working.
+
 # O-Studio
 
 Orienteering course setting and route choice analysis in the browser, on a phone or a computer.
